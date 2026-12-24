@@ -113,6 +113,7 @@ pub struct FolioShell {
     pub(crate) new_project_layout: folio_authoring::workspace::ProjectLayout,
     pub(crate) new_project_init_git: bool,
     pub(crate) new_project_error: Option<String>,
+    pub(crate) new_project_preview_tree: Entity<gpui_kit::component::tree::TreeState>,
     pub(crate) terminal_open: bool,
     pub(crate) terminal_zoomed: bool,
     pub(crate) bottom_terminals: Vec<BottomTerminalTab>,

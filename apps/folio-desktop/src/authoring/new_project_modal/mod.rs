@@ -14,6 +14,7 @@ use gpui_kit::component::list::ListItem;
 use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::switch::Switch;
 use gpui_kit::component::tag::Tag;
+use gpui_kit::component::tree::{TreeItem, TreeState, tree};
 use gpui_kit::component::{ActiveTheme as _, Icon, IconName, Sizable as _};
 use gpui_kit::gpui::{
     App, ClickEvent, ElementId, Entity, FontWeight, InteractiveElement as _, IntoElement,
@@ -92,6 +93,8 @@ pub struct NewProjectViewState<'a> {
     pub layout: ProjectLayout,
     /// Whether `git init` will run after scaffolding.
     pub init_git: bool,
+    /// GPUI Kit [`TreeState`] for the "Lo que se va a crear" preview.
+    pub preview_tree: &'a Entity<TreeState>,
     /// Optional validation/creation error shown inline.
     pub error: Option<&'a str>,
 }
@@ -574,84 +577,135 @@ fn render_lang_and_layout(
         )
 }
 
+/// Builds `gpui_kit` [`TreeItem`]s for the New Project structure preview.
+#[must_use]
+pub fn build_new_project_preview_items(arch: ProjectArchitecture) -> Vec<TreeItem> {
+    let dir = |id: &str, label: &str, children: Vec<TreeItem>| {
+        TreeItem::new(id.to_owned(), label.to_owned())
+            .folder(true)
+            .expanded(true)
+            .children(children)
+    };
+    let file = |id: &str, label: &str| TreeItem::new(id.to_owned(), label.to_owned());
+
+    match arch {
+        ProjectArchitecture::Hybrid => vec![
+            dir(
+                "content/|Capítulos en Markdown",
+                "content/",
+                vec![
+                    file("index.md|Portada y entrada", "index.md"),
+                    file("01-intro.md|Primer capítulo", "01-intro.md"),
+                ],
+            ),
+            dir(
+                "templates/|Diseño centralizado",
+                "templates/",
+                vec![file("style.typ|Tipografía, colores y márgenes", "style.typ")],
+            ),
+            dir("assets/|Imágenes y diagramas", "assets/", vec![]),
+            file(".folio/config.toml|Ajustes del proyecto", ".folio/config.toml"),
+            file(".folio/pdf.toml|Configuración de PDF Studio", ".folio/pdf.toml"),
+        ],
+        ProjectArchitecture::Native => vec![
+            dir(
+                "chapters/|Capítulos en Typst",
+                "chapters/",
+                vec![file("01-intro.typ|Primer capítulo", "01-intro.typ")],
+            ),
+            dir(
+                "templates/|Diseño centralizado",
+                "templates/",
+                vec![file("style.typ|Tipografía, colores y márgenes", "style.typ")],
+            ),
+            dir("assets/|Imágenes y diagramas", "assets/", vec![]),
+            file("main.typ|Documento principal", "main.typ"),
+            file(".folio/config.toml|Ajustes del proyecto", ".folio/config.toml"),
+        ],
+        ProjectArchitecture::Dual => vec![
+            dir(
+                "markdown/|Contenido en Markdown",
+                "markdown/",
+                vec![file("index.md|Entrada Markdown", "index.md")],
+            ),
+            dir(
+                "typst/|Edición impresa en Typst",
+                "typst/",
+                vec![
+                    file("templates/style.typ|Diseño centralizado", "templates/style.typ"),
+                    file("main.typ|Entrada Typst", "main.typ"),
+                ],
+            ),
+            dir("assets/|Imágenes compartidas", "assets/", vec![]),
+            file(".folio/config.toml|Ajustes del proyecto", ".folio/config.toml"),
+        ],
+    }
+}
+
 fn render_structure_preview_column(
     state: &NewProjectViewState<'_>,
     labels: &NewProjectLabels,
     cx: &App,
 ) -> impl IntoElement {
-    let entries: Vec<(usize, bool, &str, &str)> = match state.architecture {
-        ProjectArchitecture::Hybrid => vec![
-            (0, true, "content/", "Capítulos en Markdown"),
-            (1, false, "index.md", "Portada y entrada"),
-            (1, false, "01-intro.md", "Primer capítulo"),
-            (0, true, "templates/", "Diseño centralizado"),
-            (1, false, "style.typ", "Tipografía, colores y márgenes"),
-            (0, true, "assets/", "Imágenes y diagramas"),
-            (0, false, ".folio/config.toml", "Ajustes del proyecto"),
-            (0, false, ".folio/pdf.toml", "Configuración de PDF Studio"),
-        ],
-        ProjectArchitecture::Native => vec![
-            (0, true, "chapters/", "Capítulos en Typst"),
-            (1, false, "01-intro.typ", "Primer capítulo"),
-            (0, true, "templates/", "Diseño centralizado"),
-            (1, false, "style.typ", "Tipografía, colores y márgenes"),
-            (0, true, "assets/", "Imágenes y diagramas"),
-            (0, false, "main.typ", "Documento principal"),
-            (0, false, ".folio/config.toml", "Ajustes del proyecto"),
-        ],
-        ProjectArchitecture::Dual => vec![
-            (0, true, "markdown/", "Contenido en Markdown"),
-            (1, false, "index.md", "Entrada web / Markdown"),
-            (0, true, "typst/", "Edición impresa en Typst"),
-            (1, false, "templates/style.typ", "Diseño centralizado"),
-            (1, false, "main.typ", "Entrada Typst"),
-            (0, true, "assets/", "Imágenes compartidas"),
-            (0, false, ".folio/config.toml", "Ajustes del proyecto"),
-        ],
-    };
-
-    let mut card = div()
-        .w_full()
-        .p_4()
-        .rounded(cx.theme().radius_lg)
-        .border_1()
-        .border_color(cx.theme().border)
-        .bg(cx.theme().secondary.opacity(0.35))
-        .v_flex()
-        .gap_2();
-
-    for (indent, is_dir, name, desc) in entries {
-        let icon = if is_dir {
+    let tree_el = tree(state.preview_tree, move |ix, entry, _selected, _win, cx| {
+        let item = entry.item();
+        let is_folder = entry.is_folder();
+        let expanded = entry.is_expanded();
+        let desc = item
+            .id
+            .as_ref()
+            .split_once('|')
+            .map_or("", |(_, d)| d)
+            .to_owned();
+        let chevron = if is_folder {
+            Icon::new(if expanded {
+                IconName::ChevronDown
+            } else {
+                IconName::ChevronRight
+            })
+            .xsmall()
+            .text_color(cx.theme().muted_foreground)
+            .into_any_element()
+        } else {
+            div().w(px(12.0)).into_any_element()
+        };
+        let icon = if is_folder {
             Icon::new(IconName::FolderOpen).xsmall()
         } else {
             Icon::new(LucideIcon::FileText).xsmall()
         };
-        card = card.child(
-            div()
-                .w_full()
-                .pl(px(if indent == 0 { 0.0 } else { 18.0 }))
-                .h_flex()
-                .items_center()
-                .justify_between()
-                .gap_3()
-                .child(
-                    div()
-                        .h_flex()
-                        .items_center()
-                        .gap_2()
-                        .text_xs()
-                        .text_color(cx.theme().foreground)
-                        .child(icon.text_color(cx.theme().muted_foreground))
-                        .child(name),
-                )
-                .child(
-                    div()
-                        .text_xs()
-                        .text_color(cx.theme().muted_foreground)
-                        .child(desc),
-                ),
-        );
-    }
+
+        ListItem::new(("new-proj-tree-row", ix))
+            .py_1()
+            .px_2()
+            .rounded(cx.theme().radius)
+            .child(
+                div()
+                    .w_full()
+                    .pl(px(if entry.depth() == 0 { 0.0 } else { 16.0 }))
+                    .h_flex()
+                    .items_center()
+                    .justify_between()
+                    .gap_2()
+                    .child(
+                        div()
+                            .h_flex()
+                            .items_center()
+                            .gap_1p5()
+                            .text_xs()
+                            .text_color(cx.theme().foreground)
+                            .child(chevron)
+                            .child(icon.text_color(cx.theme().muted_foreground))
+                            .child(item.label.clone()),
+                    )
+                    .child(
+                        div()
+                            .text_xs()
+                            .text_color(cx.theme().muted_foreground)
+                            .child(desc),
+                    ),
+            )
+    });
 
     div()
         .flex_1()
@@ -666,7 +720,17 @@ fn render_structure_preview_column(
                 .text_color(cx.theme().muted_foreground)
                 .child(labels.preview_label.clone()),
         )
-        .child(card)
+        .child(
+            div()
+                .w_full()
+                .h(px(280.0))
+                .p_3()
+                .rounded(cx.theme().radius_lg)
+                .border_1()
+                .border_color(cx.theme().border)
+                .bg(cx.theme().secondary.opacity(0.35))
+                .child(tree_el),
+        )
         .child(
             div()
                 .text_xs()

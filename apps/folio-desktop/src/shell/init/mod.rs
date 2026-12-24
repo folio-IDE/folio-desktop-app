@@ -52,6 +52,7 @@ impl FolioShell {
             folio_agent::infrastructure::app_mcp::start_app_mcp_server(app_bridge).ok();
 
         let mut shell = Self::assemble_shell(config, locale, ui, agent, ext, rt, cx);
+        shell.sync_new_project_preview_tree(cx);
         shell.app_mcp = app_mcp;
         let window_handle = window.window_handle();
         cx.spawn(async move |this, cx| {
@@ -123,6 +124,7 @@ impl FolioShell {
             new_project_layout: folio_authoring::workspace::ProjectLayout::default(),
             new_project_init_git: true,
             new_project_error: None,
+            new_project_preview_tree: cx.new(|cx| gpui_kit::component::tree::TreeState::new(cx)),
             terminal_open: false,
             terminal_zoomed: false,
             bottom_terminals: Vec::new(),

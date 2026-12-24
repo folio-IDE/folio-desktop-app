@@ -92,6 +92,7 @@ impl FolioShell {
             language: self.new_project_language,
             layout: self.new_project_layout,
             init_git: self.new_project_init_git,
+            preview_tree: &self.new_project_preview_tree,
             error: self.new_project_error.as_deref(),
         };
 
@@ -113,6 +114,7 @@ impl FolioShell {
                         }
                     };
                     shell.new_project_error = None;
+                    shell.sync_new_project_preview_tree(cx);
                     cx.notify();
                 });
             }),
@@ -145,6 +147,15 @@ impl FolioShell {
         };
 
         render_new_project_page(&view_state, &labels, actions, cx).into_any_element()
+    }
+
+    pub(crate) fn sync_new_project_preview_tree(&mut self, cx: &mut Context<Self>) {
+        let items = crate::authoring::new_project_modal::build_new_project_preview_items(
+            self.new_project_architecture,
+        );
+        self.new_project_preview_tree.update(cx, |tree_state, cx| {
+            tree_state.set_items(items, cx);
+        });
     }
 
     fn render_projects_table(

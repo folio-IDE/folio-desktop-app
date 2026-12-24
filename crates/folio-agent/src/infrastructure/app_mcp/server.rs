@@ -209,7 +209,7 @@ pub async fn dispatch_mcp_rpc(
                     "name": "folio-app",
                     "version": env!("CARGO_PKG_VERSION")
                 },
-                "instructions": "Built-in Folio Docs-as-Code IDE control server. Use these tools to inspect open buffers, diagnostics, Typst/Preview renders (including visual PNG pages), Git state, and navigate the Folio UI."
+                "instructions": "Built-in Folio Docs-as-Code IDE control server. Folio specializes exclusively in Typst and Pandoc (Markdown + {=typst}, Dual markdown/ + typst/, and Hybrid). All visual styling belongs in a single `templates/style.typ` file; project manifests live in `.folio/config.toml` and `.folio/pdf.toml`. Use `folio_get_app_guide` to inspect Folio configuration and setup guides, `folio_compile_and_preview` (with `page`) to visually inspect rendered PNG pages, and `folio_*` tools to control the IDE."
             }),
         ),
         "ping" => jsonrpc_ok(id, &json!({})),
@@ -368,6 +368,9 @@ pub fn parse_tool_command(name: &str, args: &Value) -> Result<AppControlCommand,
         "folio_set_theme" => Ok(AppControlCommand::SetTheme {
             theme_name: req_str("theme_name")?,
         }),
+        "folio_get_app_guide" => Ok(AppControlCommand::GetAppGuide {
+            topic: opt_str("topic"),
+        }),
         "folio_run_in_terminal" => Ok(AppControlCommand::RunInTerminal {
             command: req_str("command")?,
         }),
@@ -381,6 +384,7 @@ async fn read_mcp_resource(uri: &str, bridge: &AppControlBridge) -> Result<Strin
         "folio://workspace/files" => AppControlCommand::ListWorkspaceFiles { filter: None },
         "folio://editor/active" => AppControlCommand::GetActiveDocument,
         "folio://diagnostics" => AppControlCommand::GetDiagnostics { path: None },
+        "folio://app/guide" => AppControlCommand::GetAppGuide { topic: None },
         _ => return Err(format!("Unknown resource URI: {uri}")),
     };
     match bridge.call(cmd).await? {
@@ -416,6 +420,12 @@ fn mcp_resources_list() -> Vec<Value> {
             "uri": "folio://diagnostics",
             "name": "Live Diagnostics",
             "description": "Unified LSP and Folio Analyzer diagnostics across the workspace.",
+            "mimeType": "application/json"
+        }),
+        json!({
+            "uri": "folio://app/guide",
+            "name": "Folio Architecture & Settings Guide",
+            "description": "Folio Typst/Pandoc guide and live IDE settings (themes, fonts, LSPs, engines).",
             "mimeType": "application/json"
         }),
     ]
@@ -479,6 +489,7 @@ pub fn mcp_tool_schemas() -> Vec<Value> {
         tool_def("folio_git_checkout_branch", "Checkout or create a Git branch in the active project.", &json!({ "type": "object", "properties": { "branch": { "type": "string" }, "create": { "type": "boolean" } }, "required": ["branch"] })),
         tool_def("folio_list_themes_and_fonts", "List installed Folio UI themes and available font families.", &json!({ "type": "object", "properties": {} })),
         tool_def("folio_set_theme", "Apply an installed Folio UI theme by name.", &json!({ "type": "object", "properties": { "theme_name": { "type": "string" } }, "required": ["theme_name"] })),
+        tool_def("folio_get_app_guide", "Get Folio IDE documentation (Typst & Pandoc specialization) and live settings/LSP/font configuration.", &json!({ "type": "object", "properties": { "topic": { "type": "string", "description": "Optional topic: overview, typst, pandoc, settings, lsp, or pdf" } } })),
         tool_def("folio_run_in_terminal", "Run a command in the active workspace directory and return output.", &json!({ "type": "object", "properties": { "command": { "type": "string" } }, "required": ["command"] })),
     ]
 }

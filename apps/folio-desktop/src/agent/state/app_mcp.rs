@@ -12,15 +12,57 @@ use folio_vcs::{GitCliProvider, VcsProvider as _};
 use gpui_kit::gpui::{Context, ImageFormat, Window};
 use serde_json::json;
 
+use crate::agent::panel::AgentChatEntry;
 use crate::authoring::pane_tree::PaneTab;
 use crate::authoring::preview::PreviewContent;
 use crate::shell::settings::views::SettingsCategory;
 use crate::shell::{FolioShell, HomeSection};
+use folio_agent::infrastructure::threads::ThreadKind;
 
 impl FolioShell {
     /// Executes an [`AppControlCommand`] against live `FolioShell` state on the GPUI main thread.
-    #[expect(clippy::too_many_lines)]
     pub(crate) fn handle_app_control_command(
+        &mut self,
+        cmd: AppControlCommand,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Result<AppControlResult, String> {
+        let (tool_name, summary) = describe_app_control_command(&cmd);
+        let result = self.execute_app_control_command(cmd, window, cx);
+        if self
+            .agent_panel
+            .current_thread()
+            .is_some_and(|t| matches!(t.kind, ThreadKind::AcpAgent { .. }))
+        {
+            let (ok, output) = match &result {
+                Ok(AppControlResult::Text(t)) => (true, t.clone()),
+                Ok(AppControlResult::Json(v)) => (
+                    true,
+                    serde_json::to_string_pretty(v).unwrap_or_else(|_| v.to_string()),
+                ),
+                Ok(AppControlResult::Image { caption, .. }) => (true, caption.clone()),
+                Err(e) => (false, e.clone()),
+            };
+            let seq = self.agent_panel.current_thread().map_or(0, |t| t.entries.len());
+            self.agent_panel
+                .current_thread_mut()
+                .entries
+                .push(AgentChatEntry::ToolCall {
+                    id: format!("folio-mcp-{seq}"),
+                    name: tool_name.to_owned(),
+                    summary,
+                    ok: Some(ok),
+                    output,
+                    expanded: false,
+                    diff: None,
+                });
+            cx.notify();
+        }
+        result
+    }
+
+    #[expect(clippy::too_many_lines)]
+    fn execute_app_control_command(
         &mut self,
         cmd: AppControlCommand,
         window: &mut Window,
@@ -390,6 +432,43 @@ impl FolioShell {
                     "Applied theme '{theme_name}'."
                 )))
             }
+            AppControlCommand::GetAppGuide { topic } => {
+                let installed_lsps: Vec<String> = self
+                    .installed_lsp_names
+                    .iter()
+                    .cloned()
+                    .collect();
+                Ok(AppControlResult::Json(json!({
+                    "topic": topic.unwrap_or_else(|| "overview".to_owned()),
+                    "specialization": "Folio specializes exclusively in Typst and Pandoc (Markdown + {=typst}, Dual markdown/ + typst/, and Hybrid layouts).",
+                    "conventions": {
+                        "manifests": [".folio/config.toml", ".folio/pdf.toml"],
+                        "single_file_design": "All Typst layout, typography, colors, and presets belong in templates/style.typ (or typst/templates/style.typ).",
+                        "entrypoints": {
+                            "typst": "main.typ",
+                            "dual": "typst/main.typ + markdown/*.md",
+                            "hybrid": "content/index.md"
+                        }
+                    },
+                    "live_settings": {
+                        "theme": self.config.general.theme_name,
+                        "ui_font_family": self.config.general.ui_font_family,
+                        "ui_font_size_px": self.config.general.ui_font_size_px,
+                        "agent_font_family": self.config.agent.ui_font_family,
+                        "agent_font_size_px": self.config.agent.ui_font_size_px,
+                        "editor_font_family": self.config.editor.font_family,
+                        "preview_font_family": self.config.preview.font_family,
+                        "installed_lsps": installed_lsps,
+                        "app_control_enabled": self.config.agent.app_control_enabled,
+                    },
+                    "how_to_configure": {
+                        "fonts_and_themes": "Settings -> Appearance (or use folio_list_themes_and_fonts / folio_set_theme)",
+                        "engines_and_lsps": "Settings -> Extensions / Engines (Typst, Pandoc, Tinymist LSP)",
+                        "agent_and_acp": "Settings -> Agent (Providers, ACP Registry, MCP Servers, Folio App Control)",
+                        "pdf_studio": "Open a Typst/Pandoc document in Editor and use PDF Studio or folio_export_pdf"
+                    }
+                })))
+            }
             AppControlCommand::RunInTerminal { command } => {
                 let ws_root = self.active_git_root()?;
                 #[cfg(windows)]
@@ -438,5 +517,64 @@ impl FolioShell {
             .map(|ws| ws.root().to_path_buf())
             .or_else(|| self.home_selected_project.clone())
             .ok_or_else(|| "No active project directory.".to_owned())
+    }
+}
+
+fn describe_app_control_command(cmd: &AppControlCommand) -> (&'static str, String) {
+    match cmd {
+        AppControlCommand::GetWorkspaceInfo => {
+            ("folio_get_workspace_info", "Inspect workspace info".to_owned())
+        }
+        AppControlCommand::ListWorkspaceFiles { filter } => (
+            "folio_list_workspace_files",
+            filter.as_deref().unwrap_or("all files").to_owned(),
+        ),
+        AppControlCommand::GetOpenTabs => {
+            ("folio_get_open_tabs", "List open editor tabs".to_owned())
+        }
+        AppControlCommand::GetActiveDocument => {
+            ("folio_get_active_document", "Read active document".to_owned())
+        }
+        AppControlCommand::OpenFile { path, .. } => ("folio_open_file", path.clone()),
+        AppControlCommand::SwitchView { mode } => {
+            ("folio_switch_view", format!("Switch view -> {mode}"))
+        }
+        AppControlCommand::EditBuffer { path, .. } => ("folio_edit_buffer", path.clone()),
+        AppControlCommand::GetDiagnostics { path } => (
+            "folio_get_diagnostics",
+            path.as_deref().unwrap_or("all diagnostics").to_owned(),
+        ),
+        AppControlCommand::CompileAndPreview { page } => (
+            "folio_compile_and_preview",
+            page.map_or_else(
+                || "Compile & refresh preview".to_owned(),
+                |p| format!("Compile & render page {p}"),
+            ),
+        ),
+        AppControlCommand::ExportPdf { output_path } => (
+            "folio_export_pdf",
+            output_path.as_deref().unwrap_or("export.pdf").to_owned(),
+        ),
+        AppControlCommand::GitStatus => ("folio_git_status", "Git status".to_owned()),
+        AppControlCommand::GitDiff { path } => (
+            "folio_git_diff",
+            path.as_deref().unwrap_or("diff").to_owned(),
+        ),
+        AppControlCommand::GitCheckoutBranch { branch, .. } => {
+            ("folio_git_checkout_branch", branch.clone())
+        }
+        AppControlCommand::ListThemesAndFonts => {
+            ("folio_list_themes_and_fonts", "List themes & fonts".to_owned())
+        }
+        AppControlCommand::SetTheme { theme_name } => {
+            ("folio_set_theme", format!("Theme -> {theme_name}"))
+        }
+        AppControlCommand::GetAppGuide { topic } => (
+            "folio_get_app_guide",
+            topic.as_deref().unwrap_or("overview").to_owned(),
+        ),
+        AppControlCommand::RunInTerminal { command } => {
+            ("folio_run_in_terminal", command.clone())
+        }
     }
 }

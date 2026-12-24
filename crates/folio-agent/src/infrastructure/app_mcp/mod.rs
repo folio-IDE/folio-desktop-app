@@ -86,6 +86,11 @@ pub enum AppControlCommand {
         /// Theme name or identifier.
         theme_name: String,
     },
+    /// Returns Folio's architecture guide (Typst & Pandoc only) and live app configuration.
+    GetAppGuide {
+        /// Optional topic (`"overview"`, `"typst"`, `"pandoc"`, `"settings"`, `"lsp"`, `"pdf"`).
+        topic: Option<String>,
+    },
     /// Runs a shell command in the active workspace directory and returns stdout/stderr/exit code.
     RunInTerminal {
         /// Command string to execute.

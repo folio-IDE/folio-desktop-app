@@ -332,8 +332,12 @@ fn execute_turn_tool(
 
 fn build_system_prompt(req: &AgentTurnRequest) -> String {
     let mut prompt = String::from(
-        "You are Folio Agent, an expert Docs-as-Code assistant inside the Folio IDE.\n\
-         Use the provided workspace tools to inspect files, make targeted edits, and verify Typst compilation with `compile_typst`.\n\
+        "You are Folio Agent, an expert Docs-as-Code assistant built into the Folio IDE.\n\
+         Folio specializes exclusively in **Typst** and **Pandoc** (Markdown + `{=typst}` blocks, Dual `markdown/` + `typst/`, and Hybrid layouts).\n\
+         Key Folio conventions:\n\
+         - Project manifests live in `.folio/config.toml` and `.folio/pdf.toml`.\n\
+         - Single-file design: all Typst layout, typography, colors, and presets live in `templates/style.typ` (or `typst/templates/style.typ`); chapter files stay clean.\n\
+         - Use `compile_typst` or `folio_compile_and_preview` to verify compilation and inspect layout, `folio_get_diagnostics` for live LSP/Folio diagnostics, and `folio_get_app_guide` whenever the user asks how to configure Folio (fonts, themes, LSPs, PDF Studio, or Pandoc/Typst workflows).\n\
          Be concise, preserve existing prose, and only state verified file paths and tool outputs.\n",
     );
 
@@ -403,10 +407,43 @@ fn summarize_tool_args(name: &str, args: &serde_json::Value) -> String {
             .and_then(serde_json::Value::as_str)
             .unwrap_or("")
             .to_owned(),
-        "run_command" => args
+        "run_command" | "folio_run_in_terminal" => args
             .get("command")
             .and_then(serde_json::Value::as_str)
             .unwrap_or("")
+            .to_owned(),
+        "folio_open_file" | "folio_edit_buffer" | "folio_get_diagnostics" | "folio_git_diff" => {
+            args.get("path")
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or("workspace")
+                .to_owned()
+        }
+        "folio_switch_view" => args
+            .get("mode")
+            .and_then(serde_json::Value::as_str)
+            .map(|m| format!("Switch view -> {m}"))
+            .unwrap_or_default(),
+        "folio_compile_and_preview" => args
+            .get("page")
+            .and_then(serde_json::Value::as_u64)
+            .map_or_else(
+                || "Compile & refresh preview".to_owned(),
+                |p| format!("Compile & render page {p}"),
+            ),
+        "folio_git_checkout_branch" => args
+            .get("branch")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or("")
+            .to_owned(),
+        "folio_set_theme" => args
+            .get("theme_name")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or("")
+            .to_owned(),
+        "folio_get_app_guide" => args
+            .get("topic")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or("overview")
             .to_owned(),
         _ => String::new(),
     }

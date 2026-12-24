@@ -145,6 +145,7 @@ pub fn tool_definitions_for_mode(mode: AgentMode) -> Vec<Value> {
                             | "folio_git_status"
                             | "folio_git_diff"
                             | "folio_list_themes_and_fonts"
+                            | "folio_get_app_guide"
                     )
                 )
             })

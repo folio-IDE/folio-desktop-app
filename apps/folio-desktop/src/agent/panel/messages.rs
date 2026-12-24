@@ -577,20 +577,33 @@ fn tool_action_icon(name: &str, has_diff: bool) -> LucideIcon {
     if has_diff {
         return LucideIcon::FileDiff;
     }
-    let lower = name.to_ascii_lowercase();
-    if lower.contains("search") || lower.contains("grep") || lower.contains("find") {
-        LucideIcon::Search
-    } else if lower.contains("compile")
-        || lower.contains("run")
-        || lower.contains("cmd")
-        || lower.contains("bash")
-        || lower.contains("sh")
-        || lower.contains("cargo")
-        || lower.contains("typst")
-    {
-        LucideIcon::Terminal
-    } else {
-        LucideIcon::FileText
+    match name {
+        "folio_compile_and_preview" | "folio_export_pdf" => LucideIcon::Eye,
+        "folio_switch_view" => LucideIcon::PanelLeft,
+        "folio_set_theme" | "folio_list_themes_and_fonts" => LucideIcon::Palette,
+        "folio_get_app_guide" => LucideIcon::BookOpen,
+        "folio_git_status" | "folio_git_diff" | "folio_git_checkout_branch" => {
+            LucideIcon::GitBranch
+        }
+        "folio_get_diagnostics" => LucideIcon::TriangleAlert,
+        _ => {
+            let lower = name.to_ascii_lowercase();
+            if lower.contains("search") || lower.contains("grep") || lower.contains("find") {
+                LucideIcon::Search
+            } else if lower.contains("compile")
+                || lower.contains("run")
+                || lower.contains("cmd")
+                || lower.contains("bash")
+                || lower.contains("sh")
+                || lower.contains("cargo")
+                || lower.contains("typst")
+                || lower.contains("terminal")
+            {
+                LucideIcon::Terminal
+            } else {
+                LucideIcon::FileText
+            }
+        }
     }
 }
 

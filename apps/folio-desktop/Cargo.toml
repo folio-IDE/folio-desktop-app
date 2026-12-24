@@ -50,6 +50,7 @@ folio-updater.workspace = true
 folio-vcs.workspace = true
 gpui-kit.workspace = true
 hound = "3.5"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "gif", "bmp", "ico", "tiff"] }
 imagesize = "0.15"
 latex-rust = { version = "3", features = ["png"] }
 lsp-types = "0.97"

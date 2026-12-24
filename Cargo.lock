@@ -2225,6 +2225,7 @@ dependencies = [
  "folio-vcs",
  "gpui-kit",
  "hound",
+ "image",
  "imagesize",
  "latex-rust",
  "lsp-types",

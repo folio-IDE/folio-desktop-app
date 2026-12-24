@@ -1,6 +1,8 @@
-//! Recursive Assets Catalog view for `assets/` (raster & vector images).
+//! Recursive Assets Catalog view for `assets/` (virtualized grid + downscaled LRU thumbnails).
 
+use std::io::Cursor;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use folio_settings::i18n::LocalizedMessage;
 use folio_settings::i18n::locales::keys;
@@ -8,17 +10,25 @@ use gpui_kit::assets::IconName as LucideIcon;
 use gpui_kit::base::StyledExt as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::Input;
-use gpui_kit::component::scroll::ScrollableElement as _;
+use gpui_kit::component::skeleton::Skeleton;
 use gpui_kit::component::tab::{Tab, TabBar};
 use gpui_kit::component::tag::Tag;
 use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _};
 use gpui_kit::gpui::{
-    AnyElement, ClipboardItem, Context, ElementId, FontWeight, InteractiveElement as _,
-    IntoElement, ObjectFit, ParentElement as _, SharedString, StatefulInteractiveElement as _,
-    Styled as _, StyledImage as _, Window, div, img, px,
+    AnyElement, ClipboardItem, Context, ElementId, FontWeight, Image, ImageFormat, ImageSource,
+    InteractiveElement as _, IntoElement, ObjectFit, ParentElement as _, SharedString,
+    StatefulInteractiveElement as _, Styled as _, StyledImage as _, Window, div, img, px,
+    uniform_list,
 };
 
 use crate::shell::FolioShell;
+
+const MAX_ASSET_THUMBS: usize = 48;
+const MAX_CONCURRENT_THUMB_DECODES: usize = 4;
+const THUMB_MAX_W: u32 = 320;
+const THUMB_MAX_H: u32 = 220;
+const CARD_WIDTH: f32 = 210.0;
+const CARD_GAP: f32 = 16.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum AssetsFormatFilter {
@@ -110,6 +120,19 @@ fn collect_assets_recursive(root: &Path, dir: &Path, out: &mut Vec<AssetCatalogI
     }
 }
 
+fn decode_downscaled_thumbnail(path: &Path) -> Option<Vec<u8>> {
+    let reader = image::ImageReader::open(path).ok()?.with_guessed_format().ok()?;
+    let decoded = reader.decode().ok()?;
+    let thumb = if decoded.width() > THUMB_MAX_W || decoded.height() > THUMB_MAX_H {
+        decoded.thumbnail(THUMB_MAX_W, THUMB_MAX_H)
+    } else {
+        decoded
+    };
+    let mut out = Cursor::new(Vec::new());
+    thumb.write_to(&mut out, image::ImageFormat::Png).ok()?;
+    Some(out.into_inner())
+}
+
 impl FolioShell {
     /// Opens the recursive `assets/` image catalog view.
     pub(crate) fn open_assets_catalog(&mut self, cx: &mut Context<Self>) {
@@ -118,6 +141,10 @@ impl FolioShell {
         } else {
             self.assets_catalog_items.clear();
         }
+        self.assets_thumb_cache.clear();
+        self.assets_thumb_lru.clear();
+        self.assets_thumb_loading.clear();
+        self.assets_thumb_failed.clear();
         self.assets_catalog_open = true;
         self.doc_viewer_open = false;
         self.pdf_studio.open = false;
@@ -133,16 +160,79 @@ impl FolioShell {
             && let Some(ws) = self.workspace.as_ref()
         {
             self.assets_catalog_items = scan_workspace_assets(ws.root());
+            self.assets_thumb_cache.clear();
+            self.assets_thumb_lru.clear();
+            self.assets_thumb_loading.clear();
+            self.assets_thumb_failed.clear();
         }
     }
 
+    fn cache_asset_thumb(&mut self, path: PathBuf, image: Arc<Image>) {
+        self.assets_thumb_lru.retain(|p| p != &path);
+        self.assets_thumb_lru.push_back(path.clone());
+        self.assets_thumb_cache.insert(path, image);
+        while self.assets_thumb_lru.len() > MAX_ASSET_THUMBS {
+            if let Some(oldest) = self.assets_thumb_lru.pop_front() {
+                self.assets_thumb_cache.remove(&oldest);
+            }
+        }
+    }
+
+    fn request_asset_thumbs(&mut self, paths: &[PathBuf], cx: &mut Context<Self>) {
+        for path in paths {
+            if self.assets_thumb_loading.len() >= MAX_CONCURRENT_THUMB_DECODES {
+                break;
+            }
+            if self.assets_thumb_cache.contains_key(path)
+                || self.assets_thumb_loading.contains(path)
+                || self.assets_thumb_failed.contains(path)
+            {
+                continue;
+            }
+            let path_key = path.clone();
+            let path_bg = path.clone();
+            self.assets_thumb_loading.insert(path_key.clone());
+            cx.spawn(async move |this, cx| {
+                let png_opt = cx
+                    .background_executor()
+                    .spawn(async move { decode_downscaled_thumbnail(&path_bg) })
+                    .await;
+                let _ = this.update(cx, |shell, cx| {
+                    shell.assets_thumb_loading.remove(&path_key);
+                    if let Some(png) = png_opt {
+                        let image = Arc::new(Image::from_bytes(ImageFormat::Png, png));
+                        shell.cache_asset_thumb(path_key, image);
+                    } else {
+                        shell.assets_thumb_failed.insert(path_key);
+                    }
+                    cx.notify();
+                });
+            })
+            .detach();
+        }
+    }
+
+    fn compute_assets_columns(&self, window: &Window) -> usize {
+        let viewport_w = f32::from(window.viewport_size().width);
+        let sidebar_w = if self.sidebar_open { 236.0 } else { 0.0 };
+        let agent_w = if self.agent_panel.open { 360.0 } else { 0.0 };
+        let avail_w = (viewport_w - sidebar_w - agent_w - 40.0).max(CARD_WIDTH);
+        #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        {
+            ((avail_w + CARD_GAP) / (CARD_WIDTH + CARD_GAP))
+                .floor()
+                .max(1.0) as usize
+        }
+    }
+
+    #[expect(clippy::too_many_lines)]
     pub(super) fn render_assets_catalog(
         &self,
-        _window: &Window,
+        window: &Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let query = self.assets_filter.trim().to_lowercase();
-        let filtered: Vec<&AssetCatalogItem> = self
+        let filtered: Vec<AssetCatalogItem> = self
             .assets_catalog_items
             .iter()
             .filter(|item| match self.assets_format_filter {
@@ -156,6 +246,7 @@ impl FolioShell {
                     || item.rel_path.to_lowercase().contains(&query)
                     || item.format_badge.to_lowercase().contains(&query)
             })
+            .cloned()
             .collect();
 
         let header = self.render_assets_catalog_header(filtered.len(), cx);
@@ -174,22 +265,67 @@ impl FolioShell {
                 .child(empty_lbl)
                 .into_any_element()
         } else {
-            let mut grid = div()
-                .w_full()
-                .p_5()
-                .flex()
-                .flex_wrap()
-                .gap_4();
-            for (ix, item) in filtered.into_iter().enumerate() {
-                grid = grid.child(Self::render_asset_card(ix, item, copy_lbl.clone(), cx));
-            }
+            let cols = self.compute_assets_columns(window);
+            let row_count = filtered.len().div_ceil(cols);
+            let items_arc = Arc::new(filtered);
             div()
-                .id("assets-catalog-scroll")
                 .flex_1()
                 .min_h_0()
                 .w_full()
-                .overflow_y_scrollbar()
-                .child(grid)
+                .child(
+                    uniform_list(
+                        "assets-catalog-grid",
+                        row_count,
+                        cx.processor(move |this, range: std::ops::Range<usize>, _win, cx| {
+                            let mut needed_thumbs = Vec::new();
+                            if let (Some(first_row), Some(last_row)) =
+                                (range.clone().next(), range.clone().last())
+                            {
+                                let start_ix = first_row * cols;
+                                let end_ix = ((last_row + 1) * cols).min(items_arc.len());
+                                for item in &items_arc[start_ix..end_ix] {
+                                    if !item.is_vector {
+                                        needed_thumbs.push(item.abs_path.clone());
+                                    }
+                                }
+                            }
+                            if !needed_thumbs.is_empty() {
+                                this.request_asset_thumbs(&needed_thumbs, cx);
+                            }
+
+                            let mut rows = Vec::with_capacity(range.len());
+                            for row_idx in range {
+                                let start_ix = row_idx * cols;
+                                let end_ix = (start_ix + cols).min(items_arc.len());
+                                let mut row = div()
+                                    .id(ElementId::Name(format!("assets-row-{row_idx}").into()))
+                                    .w_full()
+                                    .px_5()
+                                    .py_2()
+                                    .h_flex()
+                                    .items_start()
+                                    .gap_4();
+                                for ix in start_ix..end_ix {
+                                    let item = &items_arc[ix];
+                                    let cached = this.assets_thumb_cache.get(&item.abs_path).cloned();
+                                    let failed = this.assets_thumb_failed.contains(&item.abs_path);
+                                    row = row.child(Self::render_asset_card(
+                                        ix,
+                                        item,
+                                        cached,
+                                        failed,
+                                        copy_lbl.clone(),
+                                        cx,
+                                    ));
+                                }
+                                rows.push(row);
+                            }
+                            rows
+                        }),
+                    )
+                    .track_scroll(&self.assets_scroll)
+                    .size_full(),
+                )
                 .into_any_element()
         };
 
@@ -279,9 +415,12 @@ impl FolioShell {
             )
     }
 
+    #[expect(clippy::too_many_lines)]
     fn render_asset_card(
         ix: usize,
         item: &AssetCatalogItem,
+        cached_thumb: Option<Arc<Image>>,
+        decode_failed: bool,
         copy_lbl: SharedString,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
@@ -292,9 +431,36 @@ impl FolioShell {
             .map_or_else(|| "—".to_owned(), |(w, h)| format!("{w}×{h}"));
         let size_label = format_asset_size(item.size_bytes);
 
+        let thumb_el: AnyElement = if item.is_vector {
+            img(item.abs_path.clone())
+                .max_w(px(192.0))
+                .max_h(px(120.0))
+                .object_fit(ObjectFit::Contain)
+                .into_any_element()
+        } else if let Some(image) = cached_thumb {
+            img(ImageSource::Image(image))
+                .max_w(px(192.0))
+                .max_h(px(120.0))
+                .object_fit(ObjectFit::Contain)
+                .into_any_element()
+        } else if decode_failed {
+            Icon::new(LucideIcon::Image)
+                .large()
+                .text_color(cx.theme().muted_foreground)
+                .into_any_element()
+        } else {
+            Skeleton::new()
+                .secondary()
+                .w(px(160.0))
+                .h(px(96.0))
+                .rounded(cx.theme().radius)
+                .into_any_element()
+        };
+
         div()
             .id(ElementId::Name(format!("asset-card-{ix}").into()))
-            .w(px(210.0))
+            .w(px(CARD_WIDTH))
+            .flex_shrink_0()
             .rounded(cx.theme().radius_lg)
             .border_1()
             .border_color(cx.theme().border)
@@ -317,12 +483,7 @@ impl FolioShell {
                         this.preview_image_path = Some(abs_for_preview.clone());
                         cx.notify();
                     }))
-                    .child(
-                        img(item.abs_path.clone())
-                            .max_w(px(192.0))
-                            .max_h(px(120.0))
-                            .object_fit(ObjectFit::Contain),
-                    ),
+                    .child(thumb_el),
             )
             .child(
                 div()

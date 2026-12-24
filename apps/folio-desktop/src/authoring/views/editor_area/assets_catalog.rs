@@ -21,10 +21,10 @@ use gpui_kit::gpui::{
 
 use crate::shell::FolioShell;
 
-const MAX_ASSET_THUMBS: usize = 96;
-const MAX_CONCURRENT_THUMB_DECODES: usize = 6;
-const THUMB_MAX_W: u32 = 240;
-const THUMB_MAX_H: u32 = 160;
+const MAX_ASSET_THUMBS: usize = 512;
+const MAX_BATCH_THUMB_DECODES: usize = 12;
+const THUMB_MAX_W: u32 = 200;
+const THUMB_MAX_H: u32 = 140;
 const CARD_WIDTH: f32 = 210.0;
 const CARD_GAP: f32 = 16.0;
 
@@ -179,39 +179,67 @@ impl FolioShell {
     }
 
     fn request_asset_thumbs(&mut self, paths: &[PathBuf], cx: &mut Context<Self>) {
-        for path in paths {
-            if self.assets_thumb_loading.len() >= MAX_CONCURRENT_THUMB_DECODES {
-                break;
-            }
-            if self.assets_thumb_cache.contains_key(path)
-                || self.assets_thumb_loading.contains(path)
-                || self.assets_thumb_failed.contains(path)
-            {
-                continue;
-            }
-            let path_key = path.clone();
-            let path_bg = path.clone();
-            self.assets_thumb_loading.insert(path_key.clone());
-            cx.spawn(async move |this, cx| {
-                let render_opt = cx
-                    .background_executor()
-                    .spawn(async move { decode_downscaled_thumbnail(&path_bg) })
-                    .await;
-                let _ = this.update(cx, |shell, cx| {
+        if !self.assets_thumb_loading.is_empty() {
+            return;
+        }
+        let batch: Vec<PathBuf> = paths
+            .iter()
+            .filter(|p| {
+                !self.assets_thumb_cache.contains_key(*p)
+                    && !self.assets_thumb_loading.contains(*p)
+                    && !self.assets_thumb_failed.contains(*p)
+            })
+            .take(MAX_BATCH_THUMB_DECODES)
+            .cloned()
+            .collect();
+        if batch.is_empty() {
+            return;
+        }
+        for path in &batch {
+            self.assets_thumb_loading.insert(path.clone());
+        }
+
+        cx.spawn(async move |this, cx| {
+            let decoded_batch: Vec<(PathBuf, Option<Arc<RenderImage>>)> = cx
+                .background_executor()
+                .spawn(async move {
+                    std::thread::scope(|scope| {
+                        #[expect(clippy::needless_collect)]
+                        let handles: Vec<_> = batch
+                            .into_iter()
+                            .map(|path| {
+                                scope.spawn(move || {
+                                    let img = decode_downscaled_thumbnail(&path);
+                                    (path, img)
+                                })
+                            })
+                            .collect();
+                        handles
+                            .into_iter()
+                            .filter_map(|h| h.join().ok())
+                            .collect()
+                    })
+                })
+                .await;
+
+            let _ = this.update(cx, |shell, cx| {
+                for (path_key, render_opt) in decoded_batch {
                     shell.assets_thumb_loading.remove(&path_key);
                     if !shell.assets_catalog_open {
-                        return;
+                        continue;
                     }
                     if let Some(image) = render_opt {
                         shell.cache_asset_thumb(path_key, image);
                     } else {
                         shell.assets_thumb_failed.insert(path_key);
                     }
+                }
+                if shell.assets_catalog_open {
                     cx.notify();
-                });
-            })
-            .detach();
-        }
+                }
+            });
+        })
+        .detach();
     }
 
     fn compute_assets_columns(&self, window: &Window) -> usize {
@@ -284,8 +312,8 @@ impl FolioShell {
                             if let (Some(first_row), Some(last_row)) =
                                 (range.clone().next(), range.clone().last())
                             {
-                                let start_ix = first_row.saturating_sub(1) * cols;
-                                let end_ix = ((last_row + 3) * cols).min(items_arc.len());
+                                let start_ix = first_row.saturating_sub(2) * cols;
+                                let end_ix = ((last_row + 5) * cols).min(items_arc.len());
                                 for item in &items_arc[start_ix..end_ix] {
                                     if !item.is_vector {
                                         needed_thumbs.push(item.abs_path.clone());

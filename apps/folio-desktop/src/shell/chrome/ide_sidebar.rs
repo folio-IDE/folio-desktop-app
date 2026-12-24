@@ -149,9 +149,9 @@ impl FolioShell {
         let in_bib = Path::new(&active_rel)
             .extension()
             .is_some_and(|ext| ext.eq_ignore_ascii_case("bib"));
-        let in_style = active_rel.ends_with("style.typ");
+        let in_style = !self.settings_open && (self.pdf_studio.open || active_rel.ends_with("style.typ"));
         let in_proj_cfg = active_rel == ".folio/config.toml" || active_rel == "doc.toml";
-        let in_doc = !self.settings_open && self.pdf_studio.open;
+        let in_doc = !self.settings_open && self.doc_viewer_open;
 
         div()
             .w_full()
@@ -163,13 +163,13 @@ impl FolioShell {
                 self.t(&LocalizedMessage::new(keys::IDE_NAV_DOCUMENT)),
                 None,
                 in_doc,
-                cx.listener(|this, ev, win, cx| {
+                cx.listener(|this, _, _, cx| {
                     this.settings_open = false;
                     this.sidebar_mode = super::SidebarMode::Explorer;
-                    if this.pdf_studio.open {
+                    if this.doc_viewer_open {
                         cx.notify();
                     } else {
-                        this.open_pdf_studio(ev, win, cx);
+                        this.open_document_viewer(cx);
                     }
                 }),
                 cx,
@@ -213,14 +213,13 @@ impl FolioShell {
                 self.t(&LocalizedMessage::new(keys::IDE_NAV_STYLE)),
                 None,
                 in_style,
-                cx.listener(|this, _, win, cx| {
-                    if !this.open_workspace_rel_if_exists(Path::new("templates/style.typ"), win, cx)
-                    {
-                        this.open_workspace_rel_if_exists(
-                            Path::new("typst/templates/style.typ"),
-                            win,
-                            cx,
-                        );
+                cx.listener(|this, ev, win, cx| {
+                    this.settings_open = false;
+                    this.doc_viewer_open = false;
+                    if this.pdf_studio.open {
+                        cx.notify();
+                    } else {
+                        this.open_pdf_studio(ev, win, cx);
                     }
                 }),
                 cx,
@@ -293,6 +292,7 @@ impl FolioShell {
             .is_some_and(|ws| ws.root().join(rel).exists());
         if exists {
             self.settings_open = false;
+            self.doc_viewer_open = false;
             self.pdf_studio.open = false;
             self.open_document_path(rel, window, cx);
         }

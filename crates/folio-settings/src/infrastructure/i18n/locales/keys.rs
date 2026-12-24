@@ -743,3 +743,9 @@ pub const IDE_STATUS_PREVIEW_COMPILING: MessageKey =
     MessageKey::from_static("ide.status.preview_compiling");
 /// IDE status bar issues count (pluralized with `count`).
 pub const IDE_STATUS_ISSUES: MessageKey = MessageKey::from_static("ide.status.issues");
+/// IDE status bar pages count (pluralized with `count`).
+pub const IDE_STATUS_PAGES: MessageKey = MessageKey::from_static("ide.status.pages");
+/// IDE status bar chapters count (pluralized with `count`).
+pub const IDE_STATUS_CHAPTERS: MessageKey = MessageKey::from_static("ide.status.chapters");
+/// IDE status bar words count (pluralized with `count`).
+pub const IDE_STATUS_WORDS: MessageKey = MessageKey::from_static("ide.status.words");

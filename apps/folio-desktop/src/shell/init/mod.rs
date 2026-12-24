@@ -136,6 +136,10 @@ impl FolioShell {
                 st.design_catalog.clone_from(&ext.design_catalog);
                 st
             },
+            doc_viewer_open: false,
+            doc_viewer_active_page: 0,
+            doc_viewer_zoom_pct: 72,
+            doc_viewer_scroll: gpui_kit::gpui::UniformListScrollHandle::new(),
             agent_panel: AgentPanelState::default(),
             agent_scroller: cx.new(|cx| MessageScrollerState::new(0, cx)),
             agent_scroller_sync: (String::new(), 0, 0),

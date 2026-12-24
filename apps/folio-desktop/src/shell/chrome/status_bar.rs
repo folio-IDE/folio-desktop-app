@@ -12,6 +12,7 @@ use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::hover_card::HoverCard;
 use gpui_kit::component::status_bar::StatusBar;
 use gpui_kit::component::{ActiveTheme as _, Icon, IconName, Sizable as _};
+use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     Anchor, Context, FontWeight, IntoElement, ParentElement as _, SharedString, Styled as _, div, px,
 };
@@ -260,13 +261,59 @@ impl FolioShell {
                 )
         });
 
+        let doc_stats_left = self.doc_viewer_open.then(|| {
+            let pages = self.pdf_studio.page_count;
+            let chapters = self.pdf_studio.entries.iter().filter(|e| e.included).count();
+            let words: usize = self.workspace.as_ref().map_or(0, |ws| {
+                self.pdf_studio
+                    .entries
+                    .iter()
+                    .filter(|e| e.included)
+                    .filter_map(|e| {
+                        let id = folio_kernel::DocumentId::from_path(&e.relative_path);
+                        ws.buffer(&id)
+                            .map(folio_authoring::workspace::DocumentBuffer::text)
+                            .or_else(|| {
+                                std::fs::read_to_string(ws.root().join(&e.relative_path)).ok()
+                            })
+                    })
+                    .map(|txt| txt.split_whitespace().count())
+                    .sum()
+            });
+            let pages_lbl = self.t(
+                &LocalizedMessage::new(keys::IDE_STATUS_PAGES)
+                    .with_plural_count(i64::try_from(pages).unwrap_or(i64::MAX))
+                    .with_arg("count", pages.to_string()),
+            );
+            let chapters_lbl = self.t(
+                &LocalizedMessage::new(keys::IDE_STATUS_CHAPTERS)
+                    .with_plural_count(i64::try_from(chapters).unwrap_or(i64::MAX))
+                    .with_arg("count", chapters.to_string()),
+            );
+            let words_lbl = self.t(
+                &LocalizedMessage::new(keys::IDE_STATUS_WORDS)
+                    .with_plural_count(i64::try_from(words).unwrap_or(i64::MAX))
+                    .with_arg("count", words.to_string()),
+            );
+            div()
+                .h_flex()
+                .items_center()
+                .gap_3()
+                .child(pages_lbl)
+                .child(chapters_lbl)
+                .child(words_lbl)
+        });
+
         let status_left_meta = div()
             .h_flex()
             .items_center()
             .gap_3()
-            .children(format_label)
-            .children(cursor_label)
-            .child(state_label)
+            .when_some(doc_stats_left, gpui_kit::ParentElement::child)
+            .when(!self.doc_viewer_open, |el| {
+                el.children(format_label)
+                    .children(cursor_label)
+                    .child(state_label)
+            })
             .children(issues_label.map(|lbl| {
                 Button::new("status-issues-pill")
                     .ghost()
@@ -275,7 +322,7 @@ impl FolioShell {
                     .label(lbl)
                     .on_click(cx.listener(Self::toggle_diagnostics))
             }))
-            .children(blame_badge());
+            .children((!self.doc_viewer_open).then(blame_badge).flatten());
 
         let status_right_meta = div()
             .h_flex()

@@ -1,6 +1,7 @@
 //! Presentation views for the Authoring bounded context.
 
 
+mod document_viewer;
 mod pdf_studio_host;
 use crate::authoring::pane_tree::PaneTab;
 use crate::authoring::preview::render_preview_pane;
@@ -27,6 +28,9 @@ impl FolioShell {
     pub(crate) fn render_editor_area(&self, window: &Window, cx: &mut Context<Self>) -> impl IntoElement {
         if self.settings_open {
             return self.render_settings_view(cx).into_any_element();
+        }
+        if self.doc_viewer_open {
+            return self.render_document_viewer(window, cx);
         }
         if self.pdf_studio.open {
             return self.render_pdf_studio_host(window, cx);

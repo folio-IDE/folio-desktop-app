@@ -35,6 +35,7 @@ driver = ["gpui-kit/driver"]
 [dependencies]
 alacritty_terminal.workspace = true
 arborium-typst = "2"
+base64 = "0.22"
 cpal = "0.15"
 crabmaid = "0.3"
 dirs.workspace = true

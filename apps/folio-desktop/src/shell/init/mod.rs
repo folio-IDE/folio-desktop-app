@@ -46,7 +46,30 @@ impl FolioShell {
         let ext = ExtensionsBootstrap::load(&config, theme_mode, window, cx);
         let rt = init_authoring_runtime(&ext.engine_catalog, &ext.engine_resolved_cache, window, cx);
 
+        let (app_bridge, mut app_rx) =
+            folio_agent::infrastructure::app_mcp::AppControlBridge::channel();
+        let app_mcp =
+            folio_agent::infrastructure::app_mcp::start_app_mcp_server(app_bridge).ok();
+
         let mut shell = Self::assemble_shell(config, locale, ui, agent, ext, rt, cx);
+        shell.app_mcp = app_mcp;
+        let window_handle = window.window_handle();
+        cx.spawn(async move |this, cx| {
+            while let Some(env) = app_rx.recv().await {
+                let res = window_handle.update(cx, |_, window, cx| {
+                    this.update(cx, |shell, cx| {
+                        shell.handle_app_control_command(env.command, window, cx)
+                    })
+                });
+                let reply = match res {
+                    Ok(Ok(inner)) => inner,
+                    Ok(Err(err)) => Err(format!("Folio UI unavailable: {err}")),
+                    Err(err) => Err(format!("Folio window unavailable: {err}")),
+                };
+                let _ = env.reply.send(reply);
+            }
+        })
+        .detach();
 
         Self::refresh_acp_registry(cx);
         shell.refresh_external_agents(cx);
@@ -366,6 +389,7 @@ impl FolioShell {
             status_error: None,
             _tokio_runtime: rt.tokio_runtime,
             runtime_handle: rt.runtime_handle,
+            app_mcp: None,
             _palette_sub: ui.palette_sub,
             _branch_sub: ui.branch_sub,
             _search_sub: ui.search_sub,

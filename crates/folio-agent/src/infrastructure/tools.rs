@@ -14,6 +14,8 @@ use serde_json::{Value, json};
 
 use crate::AgentError;
 use crate::application::guardrails::{WritePolicyVerdict, validate_workspace_write};
+use crate::infrastructure::app_mcp::server::{mcp_tool_schemas, parse_tool_command};
+use crate::infrastructure::app_mcp::{AppControlBridge, AppControlResult};
 
 /// Snapshot of original file contents recorded before an agent turn edits the workspace.
 #[derive(Debug, Clone, Default)]
@@ -109,7 +111,20 @@ impl AgentMode {
 /// JSON tool definitions filtered by [`AgentMode`].
 #[must_use]
 pub fn tool_definitions_for_mode(mode: AgentMode) -> Vec<Value> {
-    let all = tool_definitions();
+    let mut all = tool_definitions();
+    for schema in mcp_tool_schemas() {
+        if let (Some(name), Some(desc), Some(params)) = (
+            schema.get("name").and_then(Value::as_str),
+            schema.get("description").and_then(Value::as_str),
+            schema.get("inputSchema"),
+        ) {
+            all.push(json!({
+                "name": name,
+                "description": desc,
+                "parameters": params,
+            }));
+        }
+    }
     match mode {
         AgentMode::Write => all,
         AgentMode::Ask => all
@@ -117,10 +132,42 @@ pub fn tool_definitions_for_mode(mode: AgentMode) -> Vec<Value> {
             .filter(|def| {
                 matches!(
                     def.get("name").and_then(Value::as_str),
-                    Some("list_files" | "read_file" | "search_text" | "compile_typst")
+                    Some(
+                        "list_files"
+                            | "read_file"
+                            | "search_text"
+                            | "compile_typst"
+                            | "folio_get_workspace_info"
+                            | "folio_list_workspace_files"
+                            | "folio_get_open_tabs"
+                            | "folio_get_active_document"
+                            | "folio_get_diagnostics"
+                            | "folio_git_status"
+                            | "folio_git_diff"
+                            | "folio_list_themes_and_fonts"
+                    )
                 )
             })
             .collect(),
+    }
+}
+
+/// Executes a `folio_*` app-control tool via [`AppControlBridge`].
+///
+/// # Errors
+/// Returns an error if parsing arguments fails or the UI bridge rejects/fails the command.
+pub fn execute_app_control_tool(
+    bridge: &AppControlBridge,
+    name: &str,
+    args: &Value,
+) -> Result<String, String> {
+    let cmd = parse_tool_command(name, args)?;
+    match bridge.call_blocking(cmd)? {
+        AppControlResult::Text(t) => Ok(t),
+        AppControlResult::Json(v) => {
+            Ok(serde_json::to_string_pretty(&v).unwrap_or_else(|_| v.to_string()))
+        }
+        AppControlResult::Image { caption, .. } => Ok(caption),
     }
 }
 

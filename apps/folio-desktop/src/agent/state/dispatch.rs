@@ -124,6 +124,11 @@ impl FolioShell {
             extra_context,
             active_skill,
             available_skills: self.agent_panel.skills.clone(),
+            app_bridge: self
+                .app_mcp
+                .as_ref()
+                .filter(|_| self.config.agent.app_control_enabled)
+                .map(|h| h.bridge.clone()),
         };
 
         let (event_tx, event_rx) = std::sync::mpsc::channel();
@@ -453,7 +458,7 @@ impl FolioShell {
         self.agent_event_rx = Some(event_rx);
         self.agent_perm_tx = Some(perm_tx);
 
-        let mcp_servers: Vec<serde_json::Value> = if self.is_workspace_trusted(&cwd) {
+        let mut mcp_servers: Vec<serde_json::Value> = if self.is_workspace_trusted(&cwd) {
             self.config
                 .agent
                 .mcp_servers
@@ -476,6 +481,15 @@ impl FolioShell {
         } else {
             Vec::new()
         };
+        if self.config.agent.app_control_enabled
+            && let Some(app_mcp) = &self.app_mcp
+        {
+            mcp_servers.push(serde_json::json!({
+                "type": "http",
+                "name": "folio-app",
+                "url": app_mcp.url,
+            }));
+        }
         let additional_directories: Vec<PathBuf> = self
             .config
             .agent

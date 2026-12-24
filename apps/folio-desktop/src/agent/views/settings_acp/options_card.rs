@@ -180,6 +180,17 @@ impl FolioShell {
                 }),
                 cx,
             ))
+            .child(render_toggle_row(
+                "agent-app-control-toggle",
+                "Folio App Control (Built-in MCP)".into(),
+                self.config.agent.app_control_enabled,
+                cx.listener(|this, checked: &bool, _, cx| {
+                    this.config.agent.app_control_enabled = *checked;
+                    this.persist_config();
+                    cx.notify();
+                }),
+                cx,
+            ))
             .child(div().w_full().h(px(1.0)).bg(cx.theme().border))
             .child(
                 div()

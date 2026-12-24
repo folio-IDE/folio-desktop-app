@@ -138,6 +138,7 @@ pub struct FolioShell {
     pub(crate) agent_openrouter_key_input: Entity<InputState>,
     pub(crate) _agent_openrouter_key_sub: Subscription,
     pub(crate) agent_connection_status: Option<String>,
+    pub(crate) app_mcp: Option<folio_agent::infrastructure::app_mcp::AppMcpServerHandle>,
     pub(crate) acp_registry_filter_input: Entity<InputState>,
     pub(crate) _acp_filter_sub: Subscription,
     pub(crate) lsp_registry: Vec<LspRegistryPackage>,

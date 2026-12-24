@@ -7,11 +7,14 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, Sender};
 
+use crate::infrastructure::app_mcp::AppControlBridge;
 use crate::infrastructure::provider::{
     AgentTurnMessage, ProviderRequestConfig, request_provider_step_streaming,
 };
 use crate::infrastructure::skills::{AgentSkill, load_workspace_instructions};
-use crate::infrastructure::tools::{AgentMode, CheckpointSnapshot, execute_tool};
+use crate::infrastructure::tools::{
+    AgentMode, CheckpointSnapshot, execute_app_control_tool, execute_tool,
+};
 use folio_extensions::infrastructure::acp_registry::{
     AcpAuthMethod, AcpConfigOption, AcpModeInfo, AcpModelInfo, AcpPlanEntry, AcpServerCapabilities,
     AcpSessionSummary, AcpSlashCommand, AcpTierInfo,
@@ -141,6 +144,8 @@ pub struct AgentTurnRequest {
     pub active_skill: Option<AgentSkill>,
     /// All discovered skills (used for metadata discovery).
     pub available_skills: Vec<AgentSkill>,
+    /// Optional bridge for controlling the running Folio desktop UI.
+    pub app_bridge: Option<AppControlBridge>,
 }
 
 /// Runs the multi-step agent loop synchronously on a worker thread.
@@ -217,6 +222,7 @@ pub fn run_agent_turn(
             }
             let result = execute_turn_tool(
                 &req.workspace_root,
+                req.app_bridge.as_ref(),
                 call,
                 &mut checkpoint,
                 event_tx,
@@ -231,6 +237,7 @@ pub fn run_agent_turn(
 
 fn execute_turn_tool(
     workspace_root: &Path,
+    app_bridge: Option<&AppControlBridge>,
     call: crate::infrastructure::provider::ProviderToolCall,
     checkpoint: &mut CheckpointSnapshot,
     event_tx: &Sender<AgentEvent>,
@@ -243,12 +250,17 @@ fn execute_turn_tool(
         summary,
     });
 
-    if call.name == "run_command" {
+    if matches!(
+        call.name.as_str(),
+        "run_command" | "folio_run_in_terminal" | "folio_git_checkout_branch" | "folio_export_pdf"
+    ) {
         let cmd = call
             .args
             .get("command")
+            .or_else(|| call.args.get("branch"))
+            .or_else(|| call.args.get("output_path"))
             .and_then(serde_json::Value::as_str)
-            .unwrap_or("")
+            .unwrap_or(&call.name)
             .to_owned();
         let _ = event_tx.send(AgentEvent::PermissionRequired {
             id: call.id.clone(),
@@ -281,7 +293,14 @@ fn execute_turn_tool(
         .and_then(|rel| fs::read_to_string(workspace_root.join(rel)).ok())
         .unwrap_or_default();
 
-    let result = execute_tool(workspace_root, &call.name, &call.args, checkpoint);
+    let result = if call.name.starts_with("folio_") {
+        match app_bridge {
+            Some(bridge) => execute_app_control_tool(bridge, &call.name, &call.args),
+            None => Err("Folio App Control bridge is unavailable.".to_owned()),
+        }
+    } else {
+        execute_tool(workspace_root, &call.name, &call.args, checkpoint)
+    };
     if checkpoint.file_count() > prev_count {
         let _ = event_tx.send(AgentEvent::CheckpointUpdated(checkpoint.clone()));
     }

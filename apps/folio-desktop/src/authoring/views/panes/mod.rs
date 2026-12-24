@@ -1,6 +1,9 @@
 //! Presentation views for the Authoring bounded context.
 
+mod editor_toolbar;
 mod tab_bar;
+
+use self::editor_toolbar::{render_editor_slash_popover, render_editor_subbar};
 
 use crate::authoring::pane_tree::{DropPlacement, PaneNode, PaneTab, SplitAxis};
 use crate::authoring::preview::{PreviewContent, render_preview_pane};
@@ -427,34 +430,47 @@ impl FolioShell {
                                     )
                                 })
                                 .flatten();
+                            let slash_popover = is_focused
+                                .then(|| render_editor_slash_popover(doc_id, &pe.editor, cx))
+                                .flatten();
                             div()
                                 .relative()
                                 .size_full()
-                                .capture_key_down(cx.listener(|this, ev: &KeyDownEvent, window, cx| {
-                                    if ev.keystroke.modifiers.alt && ev.keystroke.key == "\\" {
-                                        this.trigger_edit_prediction_manual(cx);
-                                        cx.stop_propagation();
-                                        return;
-                                    }
-                                    if this.edit_prediction_suggestion.is_some() {
-                                        if ev.keystroke.key.eq_ignore_ascii_case("tab")
-                                            && !ev.keystroke.modifiers.shift
-                                            && !ev.keystroke.modifiers.control
-                                            && !ev.keystroke.modifiers.alt
-                                        {
-                                            if this.accept_edit_prediction(window, cx) {
+                                .v_flex()
+                                .child(render_editor_subbar(doc_id, &pe.editor, cx))
+                                .child(
+                                    div()
+                                        .relative()
+                                        .flex_1()
+                                        .min_h_0()
+                                        .w_full()
+                                        .capture_key_down(cx.listener(|this, ev: &KeyDownEvent, window, cx| {
+                                            if ev.keystroke.modifiers.alt && ev.keystroke.key == "\\" {
+                                                this.trigger_edit_prediction_manual(cx);
                                                 cx.stop_propagation();
+                                                return;
                                             }
-                                        } else if ev.keystroke.key.eq_ignore_ascii_case("escape")
-                                            && this.dismiss_edit_prediction(cx)
-                                        {
-                                            cx.stop_propagation();
-                                        }
-                                    }
-                                }))
-                                .child(editor_el)
-                                .children(inline_blame)
-                                .children(prediction_card)
+                                            if this.edit_prediction_suggestion.is_some() {
+                                                if ev.keystroke.key.eq_ignore_ascii_case("tab")
+                                                    && !ev.keystroke.modifiers.shift
+                                                    && !ev.keystroke.modifiers.control
+                                                    && !ev.keystroke.modifiers.alt
+                                                {
+                                                    if this.accept_edit_prediction(window, cx) {
+                                                        cx.stop_propagation();
+                                                    }
+                                                } else if ev.keystroke.key.eq_ignore_ascii_case("escape")
+                                                    && this.dismiss_edit_prediction(cx)
+                                                {
+                                                    cx.stop_propagation();
+                                                }
+                                            }
+                                        }))
+                                        .child(editor_el)
+                                        .children(inline_blame)
+                                        .children(prediction_card)
+                                        .children(slash_popover),
+                                )
                                 .into_any_element()
                         } else {
                             div().size_full().into_any_element()

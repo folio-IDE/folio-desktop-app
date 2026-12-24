@@ -703,3 +703,43 @@ pub const PROJECT_NEW_TREE_TYPST_ENTRY: MessageKey =
 /// New project preview tree: shared assets description.
 pub const PROJECT_NEW_TREE_SHARED_ASSETS: MessageKey =
     MessageKey::from_static("project.new.tree.shared_assets");
+/// IDE sidebar nav: Document.
+pub const IDE_NAV_DOCUMENT: MessageKey = MessageKey::from_static("ide.nav.document");
+/// IDE sidebar nav: Bibliography.
+pub const IDE_NAV_BIBLIOGRAPHY: MessageKey = MessageKey::from_static("ide.nav.bibliography");
+/// IDE sidebar nav: Assets/Resources.
+pub const IDE_NAV_ASSETS: MessageKey = MessageKey::from_static("ide.nav.assets");
+/// IDE sidebar nav: Diagrams.
+pub const IDE_NAV_DIAGRAMS: MessageKey = MessageKey::from_static("ide.nav.diagrams");
+/// IDE sidebar nav: Style.
+pub const IDE_NAV_STYLE: MessageKey = MessageKey::from_static("ide.nav.style");
+/// IDE sidebar nav: Project settings.
+pub const IDE_NAV_PROJECT_SETTINGS: MessageKey =
+    MessageKey::from_static("ide.nav.project_settings");
+/// IDE sidebar section: Structure.
+pub const IDE_SIDEBAR_STRUCTURE: MessageKey = MessageKey::from_static("ide.sidebar.structure");
+/// IDE sidebar footer: Issues.
+pub const IDE_SIDEBAR_ISSUES: MessageKey = MessageKey::from_static("ide.sidebar.issues");
+/// IDE sidebar footer: Agent.
+pub const IDE_SIDEBAR_AGENT: MessageKey = MessageKey::from_static("ide.sidebar.agent");
+/// IDE sidebar footer: App settings.
+pub const IDE_SIDEBAR_SETTINGS: MessageKey = MessageKey::from_static("ide.sidebar.settings");
+/// IDE topbar: Export button.
+pub const IDE_ACTION_EXPORT: MessageKey = MessageKey::from_static("ide.action.export");
+/// IDE preview scope: Chapter.
+pub const IDE_PREVIEW_SCOPE_CHAPTER: MessageKey =
+    MessageKey::from_static("ide.preview.scope_chapter");
+/// IDE preview scope: Document.
+pub const IDE_PREVIEW_SCOPE_DOCUMENT: MessageKey =
+    MessageKey::from_static("ide.preview.scope_document");
+/// IDE preview page counter (`current`, `total`).
+pub const IDE_PREVIEW_PAGE_OF: MessageKey = MessageKey::from_static("ide.preview.page_of");
+/// IDE status bar cursor position (`line`, `col`).
+pub const IDE_STATUS_CURSOR: MessageKey = MessageKey::from_static("ide.status.cursor");
+/// IDE status bar preview up to date (`ms`).
+pub const IDE_STATUS_PREVIEW_OK: MessageKey = MessageKey::from_static("ide.status.preview_ok");
+/// IDE status bar preview compiling.
+pub const IDE_STATUS_PREVIEW_COMPILING: MessageKey =
+    MessageKey::from_static("ide.status.preview_compiling");
+/// IDE status bar issues count (pluralized with `count`).
+pub const IDE_STATUS_ISSUES: MessageKey = MessageKey::from_static("ide.status.issues");

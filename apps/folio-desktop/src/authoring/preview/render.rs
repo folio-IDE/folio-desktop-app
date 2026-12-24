@@ -12,6 +12,7 @@ use gpui_kit::component::input::Input;
 use gpui_kit::component::spinner::Spinner;
 use gpui_kit::component::text::TextView;
 use gpui_kit::component::{ActiveTheme as _, Disableable as _, Icon, Sizable as _};
+use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::gpui::uniform_list;
 use gpui_kit::{
     App, ClipboardItem, FontWeight, ImageSource, InteractiveElement as _, IntoElement,
@@ -390,6 +391,30 @@ pub fn render_preview_pane(
         content,
         PreviewContent::Pages(_) | PreviewContent::LazyPdf { .. }
     );
+    let total_pages = match content {
+        PreviewContent::Pages(pages) => pages.len(),
+        PreviewContent::LazyPdf { page_count, .. } => *page_count,
+        _ => 0,
+    };
+    let page_counter_label = (total_pages > 0).then(|| {
+        let locale_str = folio_settings::active_locale();
+        let active_cat = if locale_str.starts_with("es") {
+            folio_settings::i18n::locales::spanish()
+        } else {
+            folio_settings::i18n::locales::english()
+        };
+        let en_cat = folio_settings::i18n::locales::english();
+        let tr = folio_settings::i18n::Translator::new(&active_cat, Some(&en_cat));
+        SharedString::from(
+            tr.format(
+                &folio_settings::i18n::LocalizedMessage::new(
+                    folio_settings::i18n::locales::keys::IDE_PREVIEW_PAGE_OF,
+                )
+                .with_arg("current", "1")
+                .with_arg("total", total_pages.to_string()),
+            ),
+        )
+    });
     let zoom_controls = show_zoom.then(|| {
         let on_out = image_ctx.on_zoom_out.clone();
         let on_in = image_ctx.on_zoom_in.clone();
@@ -397,13 +422,20 @@ pub fn render_preview_pane(
         div()
             .h_flex()
             .items_center()
-            .gap_1()
+            .gap_1p5()
+            .children(page_counter_label.map(|lbl| {
+                div()
+                    .text_xs()
+                    .text_color(cx.theme().muted_foreground)
+                    .mr_1()
+                    .child(lbl)
+            }))
             .child(
                 Button::new("preview-zoom-out")
                     .ghost()
                     .xsmall()
                     .disabled(zoom_pct <= 25)
-                    .icon(LucideIcon::ZoomOut)
+                    .icon(LucideIcon::Minus)
                     .on_click(move |ev, win, app| {
                         if let Some(cb) = &on_out {
                             cb(ev, win, app);
@@ -415,7 +447,7 @@ pub fn render_preview_pane(
                     .h_flex()
                     .items_center()
                     .gap_0p5()
-                    .child(div().w(px(50.0)).child(Input::new(input).xsmall()))
+                    .child(div().w(px(46.0)).child(Input::new(input).xsmall()))
                     .child(
                         div()
                             .text_xs()
@@ -428,7 +460,7 @@ pub fn render_preview_pane(
                     .ghost()
                     .xsmall()
                     .disabled(zoom_pct >= 250)
-                    .icon(LucideIcon::ZoomIn)
+                    .icon(LucideIcon::Plus)
                     .on_click(move |ev, win, app| {
                         if let Some(cb) = &on_in {
                             cb(ev, win, app);
@@ -449,18 +481,39 @@ pub fn render_preview_pane(
     });
 
     let mode_toggle = image_ctx.is_markdown_doc.then(|| {
+        let locale_str = folio_settings::active_locale();
+        let active_cat = if locale_str.starts_with("es") {
+            folio_settings::i18n::locales::spanish()
+        } else {
+            folio_settings::i18n::locales::english()
+        };
+        let en_cat = folio_settings::i18n::locales::english();
+        let tr = folio_settings::i18n::Translator::new(&active_cat, Some(&en_cat));
+        let chapter_lbl: SharedString = tr
+            .format(&folio_settings::i18n::LocalizedMessage::new(
+                folio_settings::i18n::locales::keys::IDE_PREVIEW_SCOPE_CHAPTER,
+            ))
+            .into();
+        let doc_lbl: SharedString = tr
+            .format(&folio_settings::i18n::LocalizedMessage::new(
+                folio_settings::i18n::locales::keys::IDE_PREVIEW_SCOPE_DOCUMENT,
+            ))
+            .into();
         let on_md = image_ctx.on_select_markdown_mode.clone();
         let on_eng = image_ctx.on_select_engine_mode.clone();
         div()
+            .p_0p5()
+            .rounded(cx.theme().radius)
+            .bg(cx.theme().secondary)
             .h_flex()
             .items_center()
-            .gap_1()
+            .gap_0p5()
             .child(
                 Button::new("preview-mode-markdown")
-                    .outline()
+                    .ghost()
                     .xsmall()
                     .selected(!image_ctx.markdown_engine_preview)
-                    .label("Markdown")
+                    .label(chapter_lbl)
                     .on_click(move |ev, win, app| {
                         if let Some(cb) = &on_md {
                             cb(ev, win, app);
@@ -469,10 +522,10 @@ pub fn render_preview_pane(
             )
             .child(
                 Button::new("preview-mode-typst")
-                    .outline()
+                    .ghost()
                     .xsmall()
                     .selected(image_ctx.markdown_engine_preview)
-                    .label("Typst")
+                    .label(doc_lbl)
                     .on_click(move |ev, win, app| {
                         if let Some(cb) = &on_eng {
                             cb(ev, win, app);
@@ -491,7 +544,7 @@ pub fn render_preview_pane(
         .child(
             div()
                 .w_full()
-                .h(px(36.0))
+                .h(px(34.0))
                 .h_flex()
                 .items_center()
                 .justify_between()
@@ -506,7 +559,7 @@ pub fn render_preview_pane(
                         .h_flex()
                         .items_center()
                         .gap_2()
-                        .child(title)
+                        .when(mode_toggle.is_none(), |el| el.child(title))
                         .children(mode_toggle),
                 )
                 .children(zoom_controls),

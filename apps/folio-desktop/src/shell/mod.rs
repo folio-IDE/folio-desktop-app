@@ -48,7 +48,7 @@ use crate::agent::panel::AgentPanelState;
 use crate::authoring::PaneEditor;
 use crate::authoring::file_tree::FileTree;
 use crate::authoring::new_project_modal::{
-    NewProjectActions, NewProjectLabels, NewProjectViewState, render_new_project_modal,
+    NewProjectActions, NewProjectLabels, NewProjectViewState, render_new_project_page,
 };
 use crate::authoring::pane_tree::{DropPlacement, PaneId, PaneTab, PaneTree};
 use crate::authoring::pdf_studio::PdfStudioState;
@@ -88,6 +88,7 @@ pub(crate) enum HomeSection {
     #[default]
     Compose,
     Projects,
+    NewProject,
     Styles,
     Agents,
 }
@@ -101,7 +102,6 @@ pub struct FolioShell {
     pub(crate) diagnostics_filter: DiagnosticsFilter,
     pub(crate) diagnostics_active_file_only: bool,
     pub(crate) diagnostics_collapsed_files: std::collections::HashSet<String>,
-    pub(crate) new_project_open: bool,
     pub(crate) template_registry: TemplateRegistry,
     pub(crate) new_project_name_input: Entity<InputState>,
     pub(crate) new_project_parent_dir: PathBuf,

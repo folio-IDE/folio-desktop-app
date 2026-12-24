@@ -110,7 +110,6 @@ impl FolioShell {
             diagnostics_filter: crate::intelligence::diagnostics_panel::DiagnosticsFilter::All,
             diagnostics_active_file_only: false,
             diagnostics_collapsed_files: std::collections::HashSet::new(),
-            new_project_open: false,
             template_registry: TemplateRegistry::with_defaults(),
             new_project_name_input: ui.new_project_name_input,
             new_project_parent_dir,

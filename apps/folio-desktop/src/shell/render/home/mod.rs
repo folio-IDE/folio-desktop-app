@@ -190,6 +190,7 @@ impl FolioShell {
         let body = match self.home_section {
             HomeSection::Compose => self.render_home_compose(cx).into_any_element(),
             HomeSection::Projects => self.render_home_projects(cx).into_any_element(),
+            HomeSection::NewProject => self.render_home_new_project(cx).into_any_element(),
             HomeSection::Styles => self.render_home_styles(cx).into_any_element(),
             HomeSection::Agents => self.render_home_agents(cx).into_any_element(),
         };
@@ -282,19 +283,37 @@ impl FolioShell {
                     .h_flex()
                     .items_center()
                     .gap_2()
-                    .when(self.home_section != HomeSection::Compose, |el| {
+                    .when(self.home_section == HomeSection::NewProject, |el| {
                         el.child(
-                            Button::new("home-back-compose")
+                            Button::new("home-back-projects")
                                 .ghost()
                                 .xsmall()
-                                .icon(IconName::ChevronRight)
-                                .label("Inicio")
+                                .icon(IconName::ArrowLeft)
+                                .label("Proyectos")
                                 .on_click(cx.listener(|this, _, _, cx| {
-                                    this.home_section = HomeSection::Compose;
+                                    this.home_section = HomeSection::Projects;
+                                    this.new_project_error = None;
                                     cx.notify();
                                 })),
                         )
                     })
+                    .when(
+                        self.home_section != HomeSection::Compose
+                            && self.home_section != HomeSection::NewProject,
+                        |el| {
+                            el.child(
+                                Button::new("home-back-compose")
+                                    .ghost()
+                                    .xsmall()
+                                    .icon(IconName::ChevronRight)
+                                    .label("Inicio")
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        this.home_section = HomeSection::Compose;
+                                        cx.notify();
+                                    })),
+                            )
+                        },
+                    )
                     .when(has_project, |el| {
                         el.child(
                             Button::new("home-open-editor")

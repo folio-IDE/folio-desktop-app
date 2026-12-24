@@ -95,6 +95,7 @@ impl FolioShell {
                     match self.home_section {
                         HomeSection::Compose => "chat",
                         HomeSection::Projects => "projects",
+                        HomeSection::NewProject => "new_project",
                         HomeSection::Styles => "styles",
                         HomeSection::Agents => "agents",
                     }

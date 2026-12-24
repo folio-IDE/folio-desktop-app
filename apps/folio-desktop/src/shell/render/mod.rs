@@ -3,7 +3,6 @@
 use super::*;
 
 pub(crate) mod home;
-mod new_project_modal;
 impl Render for FolioShell {
     #[expect(clippy::too_many_lines)]
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
@@ -252,7 +251,6 @@ impl Render for FolioShell {
             });
         let center = workspace;
 
-        let new_project_modal = self.render_new_project_modal_overlay(cx);
         let font_picker_modal = self.font_picker_target.map(|target| {
             self.render_font_picker_modal(target, window, cx)
                 .into_any_element()
@@ -419,7 +417,6 @@ impl Render for FolioShell {
             .children(explorer_context_menu)
             .children(palette)
             .children(branch_switcher)
-            .children(new_project_modal)
             .children(workspace_trust_modal)
             .children(font_picker_modal)
             .children(image_lightbox_modal);

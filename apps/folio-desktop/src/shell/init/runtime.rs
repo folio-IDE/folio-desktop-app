@@ -126,7 +126,7 @@ pub(super) fn spawn_preview_scroll_sync_loop(cx: &mut Context<FolioShell>) {
                         && shell.config.preview.sync_scroll
                         && !shell.settings_open
                         && !shell.pdf_studio.open
-                        && !shell.new_project_open
+                        && shell.home_section != crate::shell::HomeSection::NewProject
                         && !shell.onboarding_open
                 })
                 .unwrap_or(false);

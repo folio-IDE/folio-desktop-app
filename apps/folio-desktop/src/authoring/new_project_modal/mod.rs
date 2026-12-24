@@ -1,13 +1,12 @@
-//! Clean GPUI Kit New Project modal specialized in Typst and Pandoc workflows.
-
-mod tree_preview;
+//! Full-page New Project view inside Home using GPUI Kit components (Typst & Pandoc only).
 
 use std::path::Path;
 use std::rc::Rc;
 
 use folio_authoring::workspace::{
-    DocumentLanguage, ProjectArchitecture, ProjectLayout, StylePreset, TemplateRegistry,
+    DocumentLanguage, ProjectArchitecture, ProjectLayout, StylePreset,
 };
+use gpui_kit::assets::IconName as LucideIcon;
 use gpui_kit::base::{Selectable as _, StyledExt as _};
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{Input, InputState};
@@ -18,11 +17,9 @@ use gpui_kit::component::tag::Tag;
 use gpui_kit::component::{ActiveTheme as _, Icon, IconName, Sizable as _};
 use gpui_kit::gpui::{
     App, ClickEvent, ElementId, Entity, FontWeight, InteractiveElement as _, IntoElement,
-    KeyDownEvent, MouseButton, ParentElement as _, SharedString, StatefulInteractiveElement as _,
-    Styled as _, Window, deferred, div, px,
+    KeyDownEvent, ParentElement as _, SharedString, Styled as _, Window, div, px,
 };
 use gpui_kit::prelude::FluentBuilder as _;
-use tree_preview::template_icon;
 
 /// Callback invoked when the user switches project architecture (`Typst`, `Dual`, `Hybrid`).
 pub type ProjectArchCb = Box<dyn Fn(ProjectArchitecture, &mut Window, &mut App) + 'static>;
@@ -33,9 +30,9 @@ pub type DocumentLangCb = Box<dyn Fn(DocumentLanguage, &mut Window, &mut App) + 
 /// Callback invoked when the user switches folder layout (`Academic` / `Simple`).
 pub type ProjectLayoutCb = Box<dyn Fn(ProjectLayout, &mut Window, &mut App) + 'static>;
 
-/// Localized labels for the New Project dialog.
+/// Localized labels for the New Project page.
 pub struct NewProjectLabels {
-    /// Dialog title.
+    /// Page title.
     pub title: SharedString,
     /// Project name label.
     pub name_label: SharedString,
@@ -53,9 +50,9 @@ pub struct NewProjectLabels {
     pub cancel_label: SharedString,
 }
 
-/// Callbacks wired from `FolioShell` into the New Project dialog.
+/// Callbacks wired from `FolioShell` into the New Project page.
 pub struct NewProjectActions<B, Cr, Cl, K, G> {
-    /// Selects project architecture (`Typst Native`, `Pandoc + Typst Hybrid`, `Dual`).
+    /// Selects project architecture (`Typst`, `Pandoc + Typst`, `Dual`).
     pub select_architecture: ProjectArchCb,
     /// Selects a style preset (`StylePreset::id`).
     pub select_preset: StylePresetCb,
@@ -65,17 +62,17 @@ pub struct NewProjectActions<B, Cr, Cl, K, G> {
     pub select_layout: ProjectLayoutCb,
     /// Opens native directory chooser for parent location.
     pub browse: B,
-    /// Creates the project and closes the dialog.
+    /// Creates the project and switches to Chat.
     pub create: Cr,
-    /// Cancels and closes the dialog.
+    /// Cancels and returns to Projects.
     pub close: Cl,
-    /// Handles Escape / Enter key presses in the modal.
+    /// Handles Escape / Enter key presses.
     pub key_down: K,
     /// Toggles `git init` after scaffolding.
     pub toggle_git: G,
 }
 
-/// Snapshot of modal state needed for rendering.
+/// Snapshot of state needed for rendering the New Project page.
 pub struct NewProjectViewState<'a> {
     /// Project name text input entity.
     pub name_input: &'a Entity<InputState>,
@@ -83,8 +80,6 @@ pub struct NewProjectViewState<'a> {
     pub name_value: &'a str,
     /// Destination parent directory.
     pub parent_dir: &'a Path,
-    /// Active selected template ID (`"typst"` or `"pandoc-typst"`).
-    pub selected_template_id: &'a str,
     /// Selected project architecture (`Native`, `Dual`, `Hybrid`).
     pub architecture: ProjectArchitecture,
     /// Available Style Packs discovered from `~/.folio/styles`.
@@ -101,9 +96,8 @@ pub struct NewProjectViewState<'a> {
     pub error: Option<&'a str>,
 }
 
-/// Renders the refactored New Project dialog using `gpui_kit` components (Typst & Pandoc only).
-pub fn render_new_project_modal<B, Cr, Cl, K, G>(
-    registry: &TemplateRegistry,
+/// Renders the full-page 2-column New Project view inside Home (Typst & Pandoc only).
+pub fn render_new_project_page<B, Cr, Cl, K, G>(
     state: &NewProjectViewState<'_>,
     labels: &NewProjectLabels,
     actions: NewProjectActions<B, Cr, Cl, K, G>,
@@ -116,53 +110,132 @@ where
     K: Fn(&KeyDownEvent, &mut Window, &mut App) + 'static,
     G: Fn(&bool, &mut Window, &mut App) + 'static,
 {
-    let on_close_bg = Rc::new(actions.close);
-    let header = render_new_project_header(&labels.title, Rc::clone(&on_close_bg), cx);
-    let name_and_loc = render_name_and_location(state, labels, actions.browse, cx);
-    let arch_section = render_architecture_section(state, actions.select_architecture, cx);
-    let preset_section = render_preset_and_options(
-        state,
-        actions.select_preset,
-        actions.select_language,
-        actions.select_layout,
-        cx,
-    );
-    let preview_tree_el = registry
-        .find(state.selected_template_id)
-        .map(|tpl| render_preview_tree_box(tpl.preview_tree(), &labels.preview_label, cx));
-    let footer = render_new_project_footer(labels, Rc::clone(&on_close_bg), actions.create, cx);
+    let on_close = Rc::new(actions.close);
+    let left_col = render_left_form(state, labels, actions.browse, actions.select_architecture, actions.select_preset, actions.select_language, actions.select_layout, actions.toggle_git, actions.create, on_close, cx);
+    let right_col = render_structure_preview_column(state, labels, cx);
 
-    let body = div()
-        .id("new-proj-body-scroll")
+    div()
+        .id("home-new-project-page")
         .w_full()
-        .max_h(px(520.0))
+        .max_w(px(960.0))
+        .h_full()
+        .min_h_0()
         .overflow_y_scrollbar()
-        .p_5()
-        .v_flex()
-        .gap_4()
-        .child(name_and_loc)
-        .child(arch_section)
-        .child(preset_section)
-        .when_some(preview_tree_el, gpui_kit::gpui::ParentElement::child)
+        .on_key_down(actions.key_down)
+        .h_flex()
+        .items_start()
+        .gap_8()
+        .child(left_col)
+        .child(right_col)
+}
+
+#[expect(clippy::too_many_arguments)]
+fn render_left_form<B, Cr, Cl, G>(
+    state: &NewProjectViewState<'_>,
+    labels: &NewProjectLabels,
+    browse: B,
+    select_architecture: ProjectArchCb,
+    select_preset: StylePresetCb,
+    select_language: DocumentLangCb,
+    select_layout: ProjectLayoutCb,
+    toggle_git: G,
+    create: Cr,
+    on_close: Rc<Cl>,
+    cx: &App,
+) -> impl IntoElement
+where
+    B: Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+    Cr: Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+    Cl: Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+    G: Fn(&bool, &mut Window, &mut App) + 'static,
+{
+    let git_row = div()
+        .w_full()
+        .h_flex()
+        .items_center()
+        .justify_between()
+        .gap_3()
+        .pt_1()
         .child(
             div()
-                .w_full()
-                .h_flex()
-                .items_center()
-                .justify_between()
-                .pt_1()
+                .v_flex()
+                .child(
+                    div()
+                        .text_xs()
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_color(cx.theme().foreground)
+                        .child(labels.init_git_label.clone()),
+                )
                 .child(
                     div()
                         .text_xs()
                         .text_color(cx.theme().muted_foreground)
-                        .child(labels.init_git_label.clone()),
-                )
-                .child(
-                    Switch::new("new-proj-git-switch")
-                        .checked(state.init_git)
-                        .on_click(actions.toggle_git),
+                        .child("Cada cambio queda registrado en tu computadora"),
                 ),
         )
+        .child(
+            Switch::new("new-proj-git-switch")
+                .checked(state.init_git)
+                .on_click(toggle_git),
+        );
+
+    let buttons = div()
+        .w_full()
+        .h_flex()
+        .items_center()
+        .gap_2()
+        .pt_1()
+        .child(
+            Button::new("new-proj-create")
+                .primary()
+                .small()
+                .label(labels.create_label.clone())
+                .on_click(create),
+        )
+        .child(
+            Button::new("new-proj-cancel")
+                .ghost()
+                .small()
+                .label(labels.cancel_label.clone())
+                .on_click(move |ev, win, app| on_close(ev, win, app)),
+        );
+
+    let name_loc_section = render_name_and_location_fields(state, labels, browse, cx);
+
+    div()
+        .flex_1()
+        .min_w(px(340.0))
+        .v_flex()
+        .gap_4()
+        .child(
+            div()
+                .v_flex()
+                .gap_1()
+                .child(
+                    div()
+                        .h_flex()
+                        .items_center()
+                        .gap_2()
+                        .child(
+                            div()
+                                .text_2xl()
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(cx.theme().foreground)
+                                .child(labels.title.clone()),
+                        )
+                        .child(Tag::secondary().xsmall().child("Typst · Pandoc")),
+                )
+                .child(
+                    div()
+                        .text_xs()
+                        .text_color(cx.theme().muted_foreground)
+                        .child("Folio crea las carpetas y deja todo listo para escribir."),
+                ),
+        )
+        .child(name_loc_section)
+        .child(render_format_section(state, select_architecture, select_preset, cx))
+        .child(render_lang_and_layout(state, select_language, select_layout, cx))
+        .child(git_row)
         .when_some(state.error, |el, err| {
             el.child(
                 div()
@@ -175,84 +248,11 @@ where
                     .text_color(cx.theme().danger)
                     .child(err.to_owned()),
             )
-        });
-
-    deferred(
-        div()
-            .id("new-project-backdrop")
-            .absolute()
-            .inset_0()
-            .bg(cx.theme().background.opacity(0.72))
-            .flex()
-            .items_center()
-            .justify_center()
-            .p_6()
-            .occlude()
-            .on_click(move |ev, win, app| on_close_bg(ev, win, app))
-            .on_key_down(actions.key_down)
-            .child(
-                div()
-                    .id("new-project-dialog")
-                    .w(px(640.0))
-                    .max_w_full()
-                    .rounded(cx.theme().radius_lg)
-                    .border_1()
-                    .border_color(cx.theme().border)
-                    .bg(cx.theme().popover)
-                    .shadow_lg()
-                    .v_flex()
-                    .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                    .on_click(|_, _, cx| cx.stop_propagation())
-                    .child(header)
-                    .child(body)
-                    .child(footer),
-            ),
-    )
-    .with_priority(3)
+        })
+        .child(buttons)
 }
 
-fn render_new_project_header<Cl>(
-    title: &SharedString,
-    on_close: Rc<Cl>,
-    cx: &App,
-) -> impl IntoElement
-where
-    Cl: Fn(&ClickEvent, &mut Window, &mut App) + 'static,
-{
-    div()
-        .w_full()
-        .px_5()
-        .py_3p5()
-        .border_b_1()
-        .border_color(cx.theme().border)
-        .h_flex()
-        .items_center()
-        .justify_between()
-        .child(
-            div()
-                .h_flex()
-                .items_center()
-                .gap_2()
-                .child(Icon::new(template_icon("typst")).small())
-                .child(
-                    div()
-                        .text_base()
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(cx.theme().foreground)
-                        .child(title.clone()),
-                )
-                .child(Tag::secondary().xsmall().child("Typst · Pandoc")),
-        )
-        .child(
-            Button::new("new-proj-close-x")
-                .ghost()
-                .xsmall()
-                .icon(IconName::Close)
-                .on_click(move |ev, win, app| on_close(ev, win, app)),
-        )
-}
-
-fn render_name_and_location<B>(
+fn render_name_and_location_fields<B>(
     state: &NewProjectViewState<'_>,
     labels: &NewProjectLabels,
     browse: B,
@@ -315,17 +315,25 @@ where
                                 .rounded(cx.theme().radius)
                                 .border_1()
                                 .border_color(cx.theme().border)
-                                .bg(cx.theme().background)
-                                .text_xs()
-                                .text_color(cx.theme().muted_foreground)
-                                .truncate()
-                                .child(full_preview_path),
+                                .bg(cx.theme().secondary.opacity(0.4))
+                                .h_flex()
+                                .items_center()
+                                .gap_2()
+                                .child(Icon::new(IconName::FolderOpen).xsmall())
+                                .child(
+                                    div()
+                                        .flex_1()
+                                        .min_w_0()
+                                        .truncate()
+                                        .text_xs()
+                                        .text_color(cx.theme().foreground)
+                                        .child(full_preview_path),
+                                ),
                         )
                         .child(
                             Button::new("new-proj-browse")
                                 .outline()
                                 .small()
-                                .icon(IconName::FolderOpen)
                                 .label(labels.browse_label.clone())
                                 .on_click(browse),
                         ),
@@ -333,172 +341,152 @@ where
         )
 }
 
-fn render_preview_tree_box(tree: &'static str, label: &SharedString, cx: &App) -> impl IntoElement {
-    div()
-        .w_full()
-        .v_flex()
-        .gap_1p5()
-        .child(
-            div()
-                .text_xs()
-                .font_weight(FontWeight::MEDIUM)
-                .text_color(cx.theme().muted_foreground)
-                .child(label.clone()),
-        )
-        .child(
-            div()
-                .w_full()
-                .p_2p5()
-                .rounded(cx.theme().radius)
-                .border_1()
-                .border_color(cx.theme().border)
-                .bg(cx.theme().background)
-                .text_xs()
-                .text_color(cx.theme().muted_foreground)
-                .child(tree),
-        )
-}
-
-fn render_new_project_footer<Cl, Cr>(
-    labels: &NewProjectLabels,
-    on_close: Rc<Cl>,
-    create: Cr,
-    cx: &App,
-) -> impl IntoElement
-where
-    Cl: Fn(&ClickEvent, &mut Window, &mut App) + 'static,
-    Cr: Fn(&ClickEvent, &mut Window, &mut App) + 'static,
-{
-    div()
-        .w_full()
-        .px_5()
-        .py_3()
-        .border_t_1()
-        .border_color(cx.theme().border)
-        .h_flex()
-        .items_center()
-        .justify_end()
-        .gap_2()
-        .child(
-            Button::new("new-proj-cancel")
-                .outline()
-                .small()
-                .label(labels.cancel_label.clone())
-                .on_click(move |ev, win, app| on_close(ev, win, app)),
-        )
-        .child(
-            Button::new("new-proj-create")
-                .primary()
-                .small()
-                .icon(IconName::Plus)
-                .label(labels.create_label.clone())
-                .on_click(create),
-        )
-}
-
-fn render_architecture_section(
+fn render_format_section(
     state: &NewProjectViewState<'_>,
     select_architecture: ProjectArchCb,
+    select_preset: StylePresetCb,
     cx: &App,
 ) -> impl IntoElement {
     let arch_choices: [(ProjectArchitecture, &str, &str); 3] = [
         (
-            ProjectArchitecture::Native,
-            "Typst",
-            "main.typ + templates/style.typ",
-        ),
-        (
             ProjectArchitecture::Hybrid,
             "Pandoc + Typst",
-            "content/*.md + templates/style.typ",
+            "Capítulos en Markdown con estilo centralizado en Typst",
+        ),
+        (
+            ProjectArchitecture::Native,
+            "Typst nativo",
+            "Documentos y plantillas directamente en Typst",
         ),
         (
             ProjectArchitecture::Dual,
-            "Dual",
-            "markdown/ + typst/ + assets/",
+            "Dual (Markdown + Typst)",
+            "Carpetas separadas compartiendo assets/",
         ),
     ];
-    let on_select = Rc::new(select_architecture);
-    let mut row = div().w_full().h_flex().gap_2();
+    let on_arch = Rc::new(select_architecture);
+    let mut arch_list = div().w_full().v_flex().gap_1p5();
     for (ix, (arch_val, title, desc)) in arch_choices.into_iter().enumerate() {
         let selected = state.architecture == arch_val;
-        let cb = Rc::clone(&on_select);
-        row = row.child(
-            div().flex_1().min_w_0().child(
-                ListItem::new(("new-proj-arch", ix))
-                    .rounded(cx.theme().radius)
-                    .border_1()
-                    .border_color(if selected {
-                        cx.theme().primary
-                    } else {
-                        cx.theme().border
-                    })
-                    .selected(selected)
-                    .on_click(move |_, win, app| cb(arch_val, win, app))
-                    .child(
-                        div()
-                            .w_full()
-                            .v_flex()
-                            .gap_0p5()
-                            .child(
-                                div()
-                                    .h_flex()
-                                    .items_center()
-                                    .justify_between()
-                                    .child(
-                                        div()
-                                            .text_xs()
-                                            .font_weight(FontWeight::SEMIBOLD)
-                                            .child(title),
-                                    )
-                                    .when(selected, |el| {
-                                        el.child(
-                                            Icon::new(IconName::Check)
-                                                .xsmall()
-                                                .text_color(cx.theme().primary),
-                                        )
-                                    }),
-                            )
-                            .child(
-                                div()
-                                    .text_xs()
-                                    .text_color(cx.theme().muted_foreground)
-                                    .truncate()
-                                    .child(desc),
-                            ),
-                    ),
-            ),
-        );
+        arch_list = arch_list.child(render_arch_radio_row(
+            ix,
+            arch_val,
+            title,
+            desc,
+            selected,
+            Rc::clone(&on_arch),
+            cx,
+        ));
     }
+
+    let preset_pills = render_preset_pills(state.style_packs, state.selected_preset_id, select_preset);
 
     div()
         .w_full()
         .v_flex()
-        .gap_1p5()
+        .gap_2()
         .child(
             div()
                 .text_xs()
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(cx.theme().muted_foreground)
-                .child("Formato (Typst & Pandoc)"),
+                .child("Formato"),
         )
-        .child(row)
+        .child(arch_list)
+        .when(!state.style_packs.is_empty(), |el| {
+            el.child(
+                div()
+                    .pt_1()
+                    .v_flex()
+                    .gap_1()
+                    .child(
+                        div()
+                            .text_xs()
+                            .font_weight(FontWeight::MEDIUM)
+                            .text_color(cx.theme().muted_foreground)
+                            .child("Estilo visual (Style Pack)"),
+                    )
+                    .child(preset_pills),
+            )
+        })
 }
 
-fn render_preset_and_options(
-    state: &NewProjectViewState<'_>,
-    select_preset: StylePresetCb,
-    select_language: DocumentLangCb,
-    select_layout: ProjectLayoutCb,
+fn render_arch_radio_row(
+    ix: usize,
+    arch_val: ProjectArchitecture,
+    title: &'static str,
+    desc: &'static str,
+    selected: bool,
+    cb: Rc<ProjectArchCb>,
     cx: &App,
 ) -> impl IntoElement {
-    let on_preset = Rc::new(select_preset);
-    let on_lang = Rc::new(select_language);
-    let on_layout = Rc::new(select_layout);
+    ListItem::new(("new-proj-arch", ix))
+        .px_3()
+        .py_2()
+        .rounded(cx.theme().radius)
+        .border_1()
+        .border_color(if selected {
+            cx.theme().primary
+        } else {
+            cx.theme().border
+        })
+        .selected(selected)
+        .on_click(move |_, win, app| cb(arch_val, win, app))
+        .child(
+            div()
+                .w_full()
+                .h_flex()
+                .items_center()
+                .gap_2p5()
+                .child(
+                    div()
+                        .size(px(14.0))
+                        .rounded_full()
+                        .border_1()
+                        .border_color(if selected {
+                            cx.theme().primary
+                        } else {
+                            cx.theme().muted_foreground
+                        })
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .when(selected, |el| {
+                            el.child(div().size(px(8.0)).rounded_full().bg(cx.theme().primary))
+                        }),
+                )
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .v_flex()
+                        .child(
+                            div()
+                                .text_xs()
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(cx.theme().foreground)
+                                .child(title),
+                        )
+                        .child(
+                            div()
+                                .text_xs()
+                                .text_color(cx.theme().muted_foreground)
+                                .truncate()
+                                .child(desc),
+                        ),
+                ),
+        )
+}
 
+fn render_preset_pills(
+    style_packs: &[StylePreset],
+    selected_preset_id: &str,
+    select_preset: StylePresetCb,
+) -> impl IntoElement {
+    let on_preset = Rc::new(select_preset);
     let mut preset_pills = div().w_full().h_flex().flex_wrap().gap_1p5();
-    for (ix, preset) in state.style_packs.iter().enumerate() {
-        let selected = state.selected_preset_id == preset.id;
+    for (ix, preset) in style_packs.iter().enumerate() {
+        let selected = selected_preset_id == preset.id;
         let cb = Rc::clone(&on_preset);
         let pid = preset.id.clone();
         preset_pills = preset_pills.child(
@@ -510,6 +498,17 @@ fn render_preset_and_options(
                 .on_click(move |_, win, app| cb(pid.clone(), win, app)),
         );
     }
+    preset_pills
+}
+
+fn render_lang_and_layout(
+    state: &NewProjectViewState<'_>,
+    select_language: DocumentLangCb,
+    select_layout: ProjectLayoutCb,
+    cx: &App,
+) -> impl IntoElement {
+    let on_lang = Rc::new(select_language);
+    let on_layout = Rc::new(select_layout);
 
     let mut lang_pills = div().h_flex().gap_1();
     for (ix, lang) in DocumentLanguage::ALL.iter().enumerate() {
@@ -543,56 +542,135 @@ fn render_preset_and_options(
 
     div()
         .w_full()
-        .v_flex()
+        .h_flex()
+        .items_center()
+        .justify_between()
         .gap_3()
-        .when(!state.style_packs.is_empty(), |el| {
-            el.child(
-                div()
-                    .w_full()
-                    .v_flex()
-                    .gap_1p5()
-                    .child(
-                        div()
-                            .text_xs()
-                            .font_weight(FontWeight::MEDIUM)
-                            .text_color(cx.theme().muted_foreground)
-                            .child("Estilo / Preset"),
-                    )
-                    .child(preset_pills),
-            )
-        })
         .child(
             div()
+                .v_flex()
+                .gap_1()
+                .child(
+                    div()
+                        .text_xs()
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_color(cx.theme().muted_foreground)
+                        .child("Idioma"),
+                )
+                .child(lang_pills),
+        )
+        .child(
+            div()
+                .v_flex()
+                .gap_1()
+                .child(
+                    div()
+                        .text_xs()
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_color(cx.theme().muted_foreground)
+                        .child("Estructura"),
+                )
+                .child(layout_pills),
+        )
+}
+
+fn render_structure_preview_column(
+    state: &NewProjectViewState<'_>,
+    labels: &NewProjectLabels,
+    cx: &App,
+) -> impl IntoElement {
+    let entries: Vec<(usize, bool, &str, &str)> = match state.architecture {
+        ProjectArchitecture::Hybrid => vec![
+            (0, true, "content/", "Capítulos en Markdown"),
+            (1, false, "index.md", "Portada y entrada"),
+            (1, false, "01-intro.md", "Primer capítulo"),
+            (0, true, "templates/", "Diseño centralizado"),
+            (1, false, "style.typ", "Tipografía, colores y márgenes"),
+            (0, true, "assets/", "Imágenes y diagramas"),
+            (0, false, ".folio/config.toml", "Ajustes del proyecto"),
+            (0, false, ".folio/pdf.toml", "Configuración de PDF Studio"),
+        ],
+        ProjectArchitecture::Native => vec![
+            (0, true, "chapters/", "Capítulos en Typst"),
+            (1, false, "01-intro.typ", "Primer capítulo"),
+            (0, true, "templates/", "Diseño centralizado"),
+            (1, false, "style.typ", "Tipografía, colores y márgenes"),
+            (0, true, "assets/", "Imágenes y diagramas"),
+            (0, false, "main.typ", "Documento principal"),
+            (0, false, ".folio/config.toml", "Ajustes del proyecto"),
+        ],
+        ProjectArchitecture::Dual => vec![
+            (0, true, "markdown/", "Contenido en Markdown"),
+            (1, false, "index.md", "Entrada web / Markdown"),
+            (0, true, "typst/", "Edición impresa en Typst"),
+            (1, false, "templates/style.typ", "Diseño centralizado"),
+            (1, false, "main.typ", "Entrada Typst"),
+            (0, true, "assets/", "Imágenes compartidas"),
+            (0, false, ".folio/config.toml", "Ajustes del proyecto"),
+        ],
+    };
+
+    let mut card = div()
+        .w_full()
+        .p_4()
+        .rounded(cx.theme().radius_lg)
+        .border_1()
+        .border_color(cx.theme().border)
+        .bg(cx.theme().secondary.opacity(0.35))
+        .v_flex()
+        .gap_2();
+
+    for (indent, is_dir, name, desc) in entries {
+        let icon = if is_dir {
+            Icon::new(IconName::FolderOpen).xsmall()
+        } else {
+            Icon::new(LucideIcon::FileText).xsmall()
+        };
+        card = card.child(
+            div()
                 .w_full()
+                .pl(px(if indent == 0 { 0.0 } else { 18.0 }))
                 .h_flex()
                 .items_center()
                 .justify_between()
                 .gap_3()
                 .child(
                     div()
-                        .v_flex()
-                        .gap_1()
-                        .child(
-                            div()
-                                .text_xs()
-                                .font_weight(FontWeight::MEDIUM)
-                                .text_color(cx.theme().muted_foreground)
-                                .child("Idioma"),
-                        )
-                        .child(lang_pills),
+                        .h_flex()
+                        .items_center()
+                        .gap_2()
+                        .text_xs()
+                        .text_color(cx.theme().foreground)
+                        .child(icon.text_color(cx.theme().muted_foreground))
+                        .child(name),
                 )
                 .child(
                     div()
-                        .v_flex()
-                        .gap_1()
-                        .child(
-                            div()
-                                .text_xs()
-                                .font_weight(FontWeight::MEDIUM)
-                                .text_color(cx.theme().muted_foreground)
-                                .child("Estructura"),
-                        )
-                        .child(layout_pills),
+                        .text_xs()
+                        .text_color(cx.theme().muted_foreground)
+                        .child(desc),
                 ),
+        );
+    }
+
+    div()
+        .flex_1()
+        .min_w(px(300.0))
+        .pt_8()
+        .v_flex()
+        .gap_2()
+        .child(
+            div()
+                .text_xs()
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(cx.theme().muted_foreground)
+                .child(labels.preview_label.clone()),
+        )
+        .child(card)
+        .child(
+            div()
+                .text_xs()
+                .text_color(cx.theme().muted_foreground)
+                .child("Son archivos de texto. Puedes renombrarlos o abrirlos con otro editor."),
         )
 }

@@ -40,7 +40,9 @@ impl FolioShell {
         cx: &mut Context<Self>,
     ) {
         self.app_menu_open = false;
-        self.new_project_open = true;
+        self.editor_workspace_mode = false;
+        self.settings_open = false;
+        self.home_section = crate::shell::HomeSection::NewProject;
         self.new_project_error = None;
         folio_extensions::infrastructure::engine_registry::invalidate_system_engine_cache();
         self.sync_active_engine_paths();
@@ -52,7 +54,7 @@ impl FolioShell {
     }
 
     pub(crate) fn close_new_project_modal(&mut self, _: &ClickEvent, _: &mut Window, cx: &mut Context<Self>) {
-        self.new_project_open = false;
+        self.home_section = crate::shell::HomeSection::Projects;
         self.new_project_error = None;
         cx.notify();
     }
@@ -64,7 +66,7 @@ impl FolioShell {
         cx: &mut Context<Self>,
     ) {
         if event.keystroke.key == "escape" {
-            self.new_project_open = false;
+            self.home_section = crate::shell::HomeSection::Projects;
             self.new_project_error = None;
             cx.notify();
         }
@@ -144,7 +146,7 @@ impl FolioShell {
         };
         match result {
             Ok(result) => {
-                self.new_project_open = false;
+                self.home_section = crate::shell::HomeSection::Compose;
                 self.new_project_error = None;
                 self.new_project_name_input.update(cx, |state, cx| {
                     state.set_value("", window, cx);

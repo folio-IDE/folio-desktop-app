@@ -152,6 +152,7 @@ impl FolioShell {
             assets_thumb_lru: std::collections::VecDeque::new(),
             assets_thumb_loading: BTreeSet::new(),
             assets_thumb_failed: BTreeSet::new(),
+            assets_image_cache: gpui_kit::gpui::RetainAllImageCache::new(cx),
             assets_scroll: gpui_kit::gpui::UniformListScrollHandle::new(),
             agent_panel: AgentPanelState::default(),
             agent_scroller: cx.new(|cx| MessageScrollerState::new(0, cx)),

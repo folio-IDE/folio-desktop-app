@@ -1,6 +1,5 @@
 //! Recursive Assets Catalog view for `assets/` (virtualized grid + downscaled LRU thumbnails).
 
-use std::io::Cursor;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -14,8 +13,8 @@ use gpui_kit::component::tab::{Tab, TabBar};
 use gpui_kit::component::tag::Tag;
 use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _};
 use gpui_kit::gpui::{
-    AnyElement, ClipboardItem, Context, ElementId, FontWeight, Image, ImageFormat, ImageSource,
-    InteractiveElement as _, IntoElement, ObjectFit, ParentElement as _, SharedString,
+    AnyElement, ClipboardItem, Context, ElementId, FontWeight, ImageSource,
+    InteractiveElement as _, IntoElement, ObjectFit, ParentElement as _, RenderImage, SharedString,
     StatefulInteractiveElement as _, Styled as _, StyledImage as _, Window, div, img, px,
     uniform_list,
 };
@@ -119,7 +118,7 @@ fn collect_assets_recursive(root: &Path, dir: &Path, out: &mut Vec<AssetCatalogI
     }
 }
 
-fn decode_downscaled_thumbnail(path: &Path) -> Option<Vec<u8>> {
+fn decode_downscaled_thumbnail(path: &Path) -> Option<Arc<RenderImage>> {
     let reader = image::ImageReader::open(path).ok()?.with_guessed_format().ok()?;
     let decoded = reader.decode().ok()?;
     let thumb = if decoded.width() > THUMB_MAX_W || decoded.height() > THUMB_MAX_H {
@@ -127,14 +126,11 @@ fn decode_downscaled_thumbnail(path: &Path) -> Option<Vec<u8>> {
     } else {
         decoded
     };
-    let mut out = Cursor::new(Vec::new());
-    let encoder = image::codecs::png::PngEncoder::new_with_quality(
-        &mut out,
-        image::codecs::png::CompressionType::Fast,
-        image::codecs::png::FilterType::NoFilter,
-    );
-    thumb.write_with_encoder(encoder).ok()?;
-    Some(out.into_inner())
+    let mut bgra = thumb.to_rgba8();
+    for pixel in bgra.chunks_exact_mut(4) {
+        pixel.swap(0, 2);
+    }
+    Some(Arc::new(RenderImage::new(vec![image::Frame::new(bgra)])))
 }
 
 impl FolioShell {
@@ -171,7 +167,7 @@ impl FolioShell {
         }
     }
 
-    fn cache_asset_thumb(&mut self, path: PathBuf, image: Arc<Image>) {
+    fn cache_asset_thumb(&mut self, path: PathBuf, image: Arc<RenderImage>) {
         self.assets_thumb_lru.retain(|p| p != &path);
         self.assets_thumb_lru.push_back(path.clone());
         self.assets_thumb_cache.insert(path, image);
@@ -197,7 +193,7 @@ impl FolioShell {
             let path_bg = path.clone();
             self.assets_thumb_loading.insert(path_key.clone());
             cx.spawn(async move |this, cx| {
-                let png_opt = cx
+                let render_opt = cx
                     .background_executor()
                     .spawn(async move { decode_downscaled_thumbnail(&path_bg) })
                     .await;
@@ -206,8 +202,7 @@ impl FolioShell {
                     if !shell.assets_catalog_open {
                         return;
                     }
-                    if let Some(png) = png_opt {
-                        let image = Arc::new(Image::from_bytes(ImageFormat::Png, png));
+                    if let Some(image) = render_opt {
                         shell.cache_asset_thumb(path_key, image);
                     } else {
                         shell.assets_thumb_failed.insert(path_key);
@@ -279,6 +274,7 @@ impl FolioShell {
                 .flex_1()
                 .min_h_0()
                 .w_full()
+                .image_cache(self.assets_image_cache.clone())
                 .child(
                     uniform_list(
                         "assets-catalog-grid",
@@ -426,7 +422,7 @@ impl FolioShell {
     fn render_asset_card(
         ix: usize,
         item: &AssetCatalogItem,
-        cached_thumb: Option<Arc<Image>>,
+        cached_thumb: Option<Arc<RenderImage>>,
         decode_failed: bool,
         copy_lbl: SharedString,
         cx: &mut Context<Self>,
@@ -445,7 +441,7 @@ impl FolioShell {
                 .object_fit(ObjectFit::Contain)
                 .into_any_element()
         } else if let Some(image) = cached_thumb {
-            img(ImageSource::Image(image))
+            img(ImageSource::Render(image))
                 .max_w(px(192.0))
                 .max_h(px(120.0))
                 .object_fit(ObjectFit::Contain)

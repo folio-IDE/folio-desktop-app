@@ -124,7 +124,6 @@ impl FolioShell {
             new_project_layout: folio_authoring::workspace::ProjectLayout::default(),
             new_project_init_git: true,
             new_project_error: None,
-            new_project_engine_dropdown: None,
             terminal_open: false,
             terminal_zoomed: false,
             bottom_terminals: Vec::new(),

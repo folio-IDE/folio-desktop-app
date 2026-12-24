@@ -10,8 +10,8 @@ use folio_authoring::runtime::{FolioRuntimeHandle, RuntimeEvent};
 use folio_authoring::workspace::{TemplateRegistry, Workspace, WorkspaceWatcher};
 use folio_extensions::infrastructure::design_registry::DesignLibraryPackage;
 use folio_extensions::infrastructure::engine_registry::{
-    EngineInstallProgress, EngineRegistryPackage, EngineToolchainManifest, EngineToolchainSource,
-    ResolvedEngineToolchain, list_installed_engine_versions,
+    EngineInstallProgress, EngineRegistryPackage, EngineToolchainManifest,
+    ResolvedEngineToolchain,
 };
 use folio_extensions::infrastructure::icon_theme_registry::{
     InstalledIconThemeVariant, LoadedIconTheme, ZedIconThemeExtension,
@@ -48,8 +48,7 @@ use crate::agent::panel::AgentPanelState;
 use crate::authoring::PaneEditor;
 use crate::authoring::file_tree::FileTree;
 use crate::authoring::new_project_modal::{
-    EngineProjectChoice, NewProjectActions, NewProjectEngineCallbacks, NewProjectLabels,
-    NewProjectViewState, RequiredEngineStatus, render_new_project_modal,
+    NewProjectActions, NewProjectLabels, NewProjectViewState, render_new_project_modal,
 };
 use crate::authoring::pane_tree::{DropPlacement, PaneId, PaneTab, PaneTree};
 use crate::authoring::pdf_studio::PdfStudioState;
@@ -114,7 +113,6 @@ pub struct FolioShell {
     pub(crate) new_project_layout: folio_authoring::workspace::ProjectLayout,
     pub(crate) new_project_init_git: bool,
     pub(crate) new_project_error: Option<String>,
-    pub(crate) new_project_engine_dropdown: Option<String>,
     pub(crate) terminal_open: bool,
     pub(crate) terminal_zoomed: bool,
     pub(crate) bottom_terminals: Vec<BottomTerminalTab>,

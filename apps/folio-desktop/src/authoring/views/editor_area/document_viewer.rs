@@ -196,7 +196,7 @@ impl FolioShell {
         let zoom_pct = self.doc_viewer_zoom_pct.clamp(40, 200);
 
         let scope_toggle = TabBar::new("doc-viewer-scope-tabs")
-            .segmented()
+            .pill()
             .xsmall()
             .selected_index(1)
             .on_click(cx.listener(|this, idx: &usize, _, cx| {
@@ -282,16 +282,15 @@ impl FolioShell {
 
         let rail_tabs = div().w_full().px_2().pb_2().child(
             TabBar::new("doc-viewer-rail-tabs")
-                .segmented()
+                .pill()
                 .xsmall()
-                .w_full()
                 .selected_index(usize::from(self.doc_viewer_rail_outline))
                 .on_click(cx.listener(|this, idx: &usize, _, cx| {
                     this.doc_viewer_rail_outline = *idx == 1;
                     cx.notify();
                 }))
-                .child(Tab::new().flex_1().label(pages_lbl))
-                .child(Tab::new().flex_1().label(outline_lbl)),
+                .child(Tab::new().label(pages_lbl))
+                .child(Tab::new().label(outline_lbl)),
         );
 
         let rail_body = if self.doc_viewer_rail_outline {

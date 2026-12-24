@@ -93,6 +93,7 @@ impl FolioShell {
             layout: self.new_project_layout,
             init_git: self.new_project_init_git,
             preview_tree: &self.new_project_preview_tree,
+            is_es: self.locale == UiLocale::Spanish,
             error: self.new_project_error.as_deref(),
         };
 
@@ -133,6 +134,7 @@ impl FolioShell {
             select_layout: Box::new(move |layout, _, cx| {
                 this_for_layout.update(cx, |shell, cx| {
                     shell.new_project_layout = layout;
+                    shell.sync_new_project_preview_tree(cx);
                     cx.notify();
                 });
             }),
@@ -152,6 +154,8 @@ impl FolioShell {
     pub(crate) fn sync_new_project_preview_tree(&mut self, cx: &mut Context<Self>) {
         let items = crate::authoring::new_project_modal::build_new_project_preview_items(
             self.new_project_architecture,
+            self.new_project_layout,
+            self.locale == UiLocale::Spanish,
         );
         self.new_project_preview_tree.update(cx, |tree_state, cx| {
             tree_state.set_items(items, cx);
@@ -188,6 +192,7 @@ impl FolioShell {
             .cloned()
             .collect();
 
+        let is_es = self.locale == UiLocale::Spanish;
         let table_header = div()
             .w_full()
             .h_flex()
@@ -200,7 +205,7 @@ impl FolioShell {
                     .text_sm()
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(cx.theme().foreground)
-                    .child("Todos los proyectos"),
+                    .child(if is_es { "Todos los proyectos" } else { "All projects" }),
             )
             .child(
                 div().w(px(220.0)).child(
@@ -221,10 +226,10 @@ impl FolioShell {
             .gap_3()
             .text_xs()
             .text_color(cx.theme().muted_foreground)
-            .child(div().flex_1().min_w_0().child("Nombre"))
-            .child(div().w(px(130.0)).flex_shrink_0().child("Formato"))
-            .child(div().w(px(64.0)).flex_shrink_0().child("Páginas"))
-            .child(div().w(px(90.0)).flex_shrink_0().child("Modificado"))
+            .child(div().flex_1().min_w_0().child(if is_es { "Nombre" } else { "Name" }))
+            .child(div().w(px(130.0)).flex_shrink_0().child(if is_es { "Formato" } else { "Format" }))
+            .child(div().w(px(64.0)).flex_shrink_0().child(if is_es { "Páginas" } else { "Pages" }))
+            .child(div().w(px(90.0)).flex_shrink_0().child(if is_es { "Modificado" } else { "Modified" }))
             .child(div().w(px(32.0)).flex_shrink_0());
 
         let empty_msg = empty.to_owned();
@@ -366,7 +371,8 @@ impl FolioShell {
         let subtitle = snap
             .and_then(|s| s.last_file.as_deref())
             .map_or_else(|| path.display().to_string(), str::to_owned);
-        let pills = render_snapshot_pills(snap);
+        let is_es = self.locale == UiLocale::Spanish;
+        let pills = render_snapshot_pills(snap, is_es);
         let thumb_el = self.render_project_thumb_box(path, cx);
         let path_open = path.to_path_buf();
 
@@ -399,7 +405,11 @@ impl FolioShell {
                                 div()
                                     .text_xs()
                                     .text_color(cx.theme().muted_foreground)
-                                    .child("Continúa donde lo dejaste"),
+                                    .child(if is_es {
+                                        "Continúa donde lo dejaste"
+                                    } else {
+                                        "Continue where you left off"
+                                    }),
                             )
                             .child(
                                 div()
@@ -423,7 +433,7 @@ impl FolioShell {
                 Button::new("home-featured-open")
                     .outline()
                     .small()
-                    .label("Abrir")
+                    .label(if is_es { "Abrir" } else { "Open" })
                     .on_click(cx.listener(move |this, _, win, cx| {
                         this.select_home_project(Some(path_open.clone()), cx);
                         this.open_home_project_in_editor(win, cx);
@@ -776,6 +786,7 @@ fn format_project_row_meta(
 
 fn render_snapshot_pills(
     snap: Option<&super::snapshots::ProjectSnapshot>,
+    is_es: bool,
 ) -> impl IntoElement + use<> {
     let preset_lang = match (
         snap.and_then(|s| s.preset.as_deref()),
@@ -787,17 +798,21 @@ fn render_snapshot_pills(
         (None, None) => None,
     };
     let pages_label = snap.and_then(|s| s.page_count).map(|n| {
-        if n == 1 {
-            "1 página".to_owned()
+        if is_es {
+            if n == 1 { "1 página".to_owned() } else { format!("{n} páginas") }
+        } else if n == 1 {
+            "1 page".to_owned()
         } else {
-            format!("{n} páginas")
+            format!("{n} pages")
         }
     });
     let diag_count = snap.map_or(0, |s| s.diagnostics_count);
-    let diag_label = if diag_count == 1 {
-        "1 problema".to_owned()
+    let diag_label = if is_es {
+        if diag_count == 1 { "1 problema".to_owned() } else { format!("{diag_count} problemas") }
+    } else if diag_count == 1 {
+        "1 issue".to_owned()
     } else {
-        format!("{diag_count} problemas")
+        format!("{diag_count} issues")
     };
 
     div()

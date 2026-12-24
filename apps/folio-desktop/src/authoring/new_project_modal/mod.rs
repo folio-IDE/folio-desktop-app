@@ -95,6 +95,8 @@ pub struct NewProjectViewState<'a> {
     pub init_git: bool,
     /// GPUI Kit [`TreeState`] for the "Lo que se va a crear" preview.
     pub preview_tree: &'a Entity<TreeState>,
+    /// Whether UI locale is Spanish (`true`) or English (`false`).
+    pub is_es: bool,
     /// Optional validation/creation error shown inline.
     pub error: Option<&'a str>,
 }
@@ -173,7 +175,11 @@ where
                     div()
                         .text_xs()
                         .text_color(cx.theme().muted_foreground)
-                        .child("Cada cambio queda registrado en tu computadora"),
+                        .child(if state.is_es {
+                            "Cada cambio queda registrado en tu computadora"
+                        } else {
+                            "Every change is tracked locally on your computer"
+                        }),
                 ),
         )
         .child(
@@ -203,6 +209,7 @@ where
                 .on_click(move |ev, win, app| on_close(ev, win, app)),
         );
 
+    let title_block = render_left_title(&labels.title, state.is_es, cx);
     let name_loc_section = render_name_and_location_fields(state, labels, browse, cx);
 
     div()
@@ -210,31 +217,7 @@ where
         .min_w(px(340.0))
         .v_flex()
         .gap_4()
-        .child(
-            div()
-                .v_flex()
-                .gap_1()
-                .child(
-                    div()
-                        .h_flex()
-                        .items_center()
-                        .gap_2()
-                        .child(
-                            div()
-                                .text_2xl()
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .text_color(cx.theme().foreground)
-                                .child(labels.title.clone()),
-                        )
-                        .child(Tag::secondary().xsmall().child("Typst · Pandoc")),
-                )
-                .child(
-                    div()
-                        .text_xs()
-                        .text_color(cx.theme().muted_foreground)
-                        .child("Folio crea las carpetas y deja todo listo para escribir."),
-                ),
-        )
+        .child(title_block)
         .child(name_loc_section)
         .child(render_format_section(state, select_architecture, select_preset, cx))
         .child(render_lang_and_layout(state, select_language, select_layout, cx))
@@ -253,6 +236,36 @@ where
             )
         })
         .child(buttons)
+}
+
+fn render_left_title(title: &SharedString, is_es: bool, cx: &App) -> impl IntoElement {
+    div()
+        .v_flex()
+        .gap_1()
+        .child(
+            div()
+                .h_flex()
+                .items_center()
+                .gap_2()
+                .child(
+                    div()
+                        .text_2xl()
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(cx.theme().foreground)
+                        .child(title.clone()),
+                )
+                .child(Tag::secondary().xsmall().child("Typst · Pandoc")),
+        )
+        .child(
+            div()
+                .text_xs()
+                .text_color(cx.theme().muted_foreground)
+                .child(if is_es {
+                    "Folio crea las carpetas y deja todo listo para escribir."
+                } else {
+                    "Folio scaffolds the folders and gets everything ready to write."
+                }),
+        )
 }
 
 fn render_name_and_location_fields<B>(
@@ -350,23 +363,43 @@ fn render_format_section(
     select_preset: StylePresetCb,
     cx: &App,
 ) -> impl IntoElement {
-    let arch_choices: [(ProjectArchitecture, &str, &str); 3] = [
-        (
-            ProjectArchitecture::Hybrid,
-            "Pandoc + Typst",
-            "Capítulos en Markdown con estilo centralizado en Typst",
-        ),
-        (
-            ProjectArchitecture::Native,
-            "Typst nativo",
-            "Documentos y plantillas directamente en Typst",
-        ),
-        (
-            ProjectArchitecture::Dual,
-            "Dual (Markdown + Typst)",
-            "Carpetas separadas compartiendo assets/",
-        ),
-    ];
+    let arch_choices: [(ProjectArchitecture, &str, &str); 3] = if state.is_es {
+        [
+            (
+                ProjectArchitecture::Hybrid,
+                "Pandoc + Typst",
+                "Capítulos en Markdown con estilo centralizado en Typst",
+            ),
+            (
+                ProjectArchitecture::Native,
+                "Typst nativo",
+                "Documentos y plantillas directamente en Typst",
+            ),
+            (
+                ProjectArchitecture::Dual,
+                "Dual (Markdown + Typst)",
+                "Carpetas separadas compartiendo assets/",
+            ),
+        ]
+    } else {
+        [
+            (
+                ProjectArchitecture::Hybrid,
+                "Pandoc + Typst",
+                "Markdown chapters with centralized Typst styling",
+            ),
+            (
+                ProjectArchitecture::Native,
+                "Native Typst",
+                "Documents and templates written directly in Typst",
+            ),
+            (
+                ProjectArchitecture::Dual,
+                "Dual (Markdown + Typst)",
+                "Separate folders sharing assets/",
+            ),
+        ]
+    };
     let on_arch = Rc::new(select_architecture);
     let mut arch_list = div().w_full().v_flex().gap_1p5();
     for (ix, (arch_val, title, desc)) in arch_choices.into_iter().enumerate() {
@@ -393,7 +426,7 @@ fn render_format_section(
                 .text_xs()
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(cx.theme().muted_foreground)
-                .child("Formato"),
+                .child(if state.is_es { "Formato" } else { "Format" }),
         )
         .child(arch_list)
         .when(!state.style_packs.is_empty(), |el| {
@@ -407,7 +440,11 @@ fn render_format_section(
                             .text_xs()
                             .font_weight(FontWeight::MEDIUM)
                             .text_color(cx.theme().muted_foreground)
-                            .child("Estilo visual (Style Pack)"),
+                            .child(if state.is_es {
+                                "Estilo visual (Style Pack)"
+                            } else {
+                                "Visual Style (Style Pack)"
+                            }),
                     )
                     .child(preset_pills),
             )
@@ -528,26 +565,29 @@ fn render_lang_and_layout(
         );
     }
 
-    let mut layout_pills = div().h_flex().gap_1();
+    let mut layout_cards = div().w_full().h_flex().gap_2();
     for (ix, layout) in ProjectLayout::ALL.iter().enumerate() {
         let selected = state.layout == *layout;
-        let cb = Rc::clone(&on_layout);
         let lay = *layout;
-        layout_pills = layout_pills.child(
-            Button::new(("new-proj-layout", ix))
-                .xsmall()
-                .outline()
-                .selected(selected)
-                .label(layout.label())
-                .on_click(move |_, win, app| cb(lay, win, app)),
-        );
+        let desc = match (lay, state.is_es) {
+            (ProjectLayout::Academic, true) => "Capítulos, anexos y bibliografía",
+            (ProjectLayout::Academic, false) => "Chapters, annexes & bibliography",
+            (ProjectLayout::Simple, true) => "Estructura mínima para empezar",
+            (ProjectLayout::Simple, false) => "Minimal structure to start fast",
+        };
+        layout_cards = layout_cards.child(render_layout_card(
+            ix,
+            lay,
+            desc,
+            selected,
+            Rc::clone(&on_layout),
+            cx,
+        ));
     }
 
     div()
         .w_full()
-        .h_flex()
-        .items_center()
-        .justify_between()
+        .v_flex()
         .gap_3()
         .child(
             div()
@@ -558,88 +598,189 @@ fn render_lang_and_layout(
                         .text_xs()
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(cx.theme().muted_foreground)
-                        .child("Idioma"),
+                        .child(if state.is_es { "Idioma" } else { "Language" }),
                 )
                 .child(lang_pills),
         )
         .child(
             div()
+                .w_full()
                 .v_flex()
-                .gap_1()
+                .gap_1p5()
                 .child(
                     div()
                         .text_xs()
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(cx.theme().muted_foreground)
-                        .child("Estructura"),
+                        .child(if state.is_es { "Estructura" } else { "Structure" }),
                 )
-                .child(layout_pills),
+                .child(layout_cards),
         )
+}
+
+fn render_layout_card(
+    ix: usize,
+    lay: ProjectLayout,
+    desc: &'static str,
+    selected: bool,
+    cb: Rc<ProjectLayoutCb>,
+    cx: &App,
+) -> impl IntoElement {
+    div().flex_1().min_w_0().child(
+        ListItem::new(("new-proj-layout", ix))
+            .px_2p5()
+            .py_1p5()
+            .rounded(cx.theme().radius)
+            .border_1()
+            .border_color(if selected {
+                cx.theme().primary
+            } else {
+                cx.theme().border
+            })
+            .selected(selected)
+            .on_click(move |_, win, app| cb(lay, win, app))
+            .child(
+                div()
+                    .w_full()
+                    .v_flex()
+                    .child(
+                        div()
+                            .h_flex()
+                            .items_center()
+                            .justify_between()
+                            .child(
+                                div()
+                                    .text_xs()
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .child(lay.label()),
+                            )
+                            .when(selected, |el| {
+                                el.child(
+                                    Icon::new(IconName::Check)
+                                        .xsmall()
+                                        .text_color(cx.theme().primary),
+                                )
+                            }),
+                    )
+                    .child(
+                        div()
+                            .text_xs()
+                            .text_color(cx.theme().muted_foreground)
+                            .truncate()
+                            .child(desc),
+                    ),
+            ),
+    )
 }
 
 /// Builds `gpui_kit` [`TreeItem`]s for the New Project structure preview.
 #[must_use]
-pub fn build_new_project_preview_items(arch: ProjectArchitecture) -> Vec<TreeItem> {
-    let dir = |id: &str, label: &str, children: Vec<TreeItem>| {
-        TreeItem::new(id.to_owned(), label.to_owned())
-            .folder(true)
-            .expanded(true)
-            .children(children)
-    };
-    let file = |id: &str, label: &str| TreeItem::new(id.to_owned(), label.to_owned());
-
+pub fn build_new_project_preview_items(
+    arch: ProjectArchitecture,
+    layout: ProjectLayout,
+    is_es: bool,
+) -> Vec<TreeItem> {
     match arch {
-        ProjectArchitecture::Hybrid => vec![
-            dir(
-                "content/|Capítulos en Markdown",
-                "content/",
-                vec![
-                    file("index.md|Portada y entrada", "index.md"),
-                    file("01-intro.md|Primer capítulo", "01-intro.md"),
-                ],
-            ),
-            dir(
-                "templates/|Diseño centralizado",
-                "templates/",
-                vec![file("style.typ|Tipografía, colores y márgenes", "style.typ")],
-            ),
-            dir("assets/|Imágenes y diagramas", "assets/", vec![]),
-            file(".folio/config.toml|Ajustes del proyecto", ".folio/config.toml"),
-            file(".folio/pdf.toml|Configuración de PDF Studio", ".folio/pdf.toml"),
-        ],
-        ProjectArchitecture::Native => vec![
-            dir(
-                "chapters/|Capítulos en Typst",
-                "chapters/",
-                vec![file("01-intro.typ|Primer capítulo", "01-intro.typ")],
-            ),
-            dir(
-                "templates/|Diseño centralizado",
-                "templates/",
-                vec![file("style.typ|Tipografía, colores y márgenes", "style.typ")],
-            ),
-            dir("assets/|Imágenes y diagramas", "assets/", vec![]),
-            file("main.typ|Documento principal", "main.typ"),
-            file(".folio/config.toml|Ajustes del proyecto", ".folio/config.toml"),
-        ],
-        ProjectArchitecture::Dual => vec![
-            dir(
-                "markdown/|Contenido en Markdown",
-                "markdown/",
-                vec![file("index.md|Entrada Markdown", "index.md")],
-            ),
-            dir(
-                "typst/|Edición impresa en Typst",
-                "typst/",
-                vec![
-                    file("templates/style.typ|Diseño centralizado", "templates/style.typ"),
-                    file("main.typ|Entrada Typst", "main.typ"),
-                ],
-            ),
-            dir("assets/|Imágenes compartidas", "assets/", vec![]),
-            file(".folio/config.toml|Ajustes del proyecto", ".folio/config.toml"),
-        ],
+        ProjectArchitecture::Hybrid => build_hybrid_preview_items(layout, is_es),
+        ProjectArchitecture::Native => build_native_preview_items(layout, is_es),
+        ProjectArchitecture::Dual => build_dual_preview_items(is_es),
     }
+}
+
+fn tree_dir(id: &str, label: &str, children: Vec<TreeItem>) -> TreeItem {
+    TreeItem::new(id.to_owned(), label.to_owned())
+        .folder(true)
+        .expanded(true)
+        .children(children)
+}
+
+fn tree_file(id: &str, label: &str) -> TreeItem {
+    TreeItem::new(id.to_owned(), label.to_owned())
+}
+
+fn build_hybrid_preview_items(layout: ProjectLayout, is_es: bool) -> Vec<TreeItem> {
+    let t = |es: &'static str, en: &'static str| if is_es { es } else { en };
+    let mut items = Vec::new();
+    if layout == ProjectLayout::Academic {
+        items.push(tree_dir(
+            &format!("front-matter/|{}", t("Portada y resumen", "Cover & abstract")),
+            "front-matter/",
+            vec![tree_file(&format!("index.md|{}", t("Portada", "Cover page")), "index.md")],
+        ));
+        items.push(tree_dir(
+            &format!("content/|{}", t("Un archivo por capítulo", "One file per chapter")),
+            "content/",
+            vec![
+                tree_file(&format!("01-intro.md|{}", t("Introducción", "Introduction")), "01-intro.md"),
+                tree_file(&format!("02-methods.md|{}", t("Metodología", "Methods")), "02-methods.md"),
+            ],
+        ));
+    } else {
+        items.push(tree_dir(
+            &format!("content/|{}", t("Documento Markdown", "Markdown document")),
+            "content/",
+            vec![tree_file(&format!("index.md|{}", t("Documento principal", "Main document")), "index.md")],
+        ));
+    }
+    items.push(tree_dir(
+        &format!("templates/|{}", t("Diseño centralizado", "Centralized styling")),
+        "templates/",
+        vec![tree_file(&format!("style.typ|{}", t("Estilos Typst", "Typst styles")), "style.typ")],
+    ));
+    items.push(tree_dir(&format!("assets/|{}", t("Imágenes y diagramas", "Images & diagrams")), "assets/", vec![]));
+    if layout == ProjectLayout::Academic {
+        items.push(tree_file(&format!("references.bib|{}", t("Bibliografía", "Bibliography")), "references.bib"));
+    }
+    items.push(tree_file(&format!(".folio/config.toml|{}", t("Ajustes del proyecto", "Project settings")), ".folio/config.toml"));
+    items
+}
+
+fn build_native_preview_items(layout: ProjectLayout, is_es: bool) -> Vec<TreeItem> {
+    let t = |es: &'static str, en: &'static str| if is_es { es } else { en };
+    let mut items = Vec::new();
+    if layout == ProjectLayout::Academic {
+        items.push(tree_dir(
+            &format!("chapters/|{}", t("Capítulos en Typst", "Typst chapters")),
+            "chapters/",
+            vec![
+                tree_file(&format!("01-intro.typ|{}", t("Introducción", "Introduction")), "01-intro.typ"),
+                tree_file(&format!("02-methods.typ|{}", t("Metodología", "Methods")), "02-methods.typ"),
+            ],
+        ));
+    }
+    items.push(tree_dir(
+        &format!("templates/|{}", t("Diseño centralizado", "Centralized styling")),
+        "templates/",
+        vec![tree_file(&format!("style.typ|{}", t("Estilos Typst", "Typst styles")), "style.typ")],
+    ));
+    items.push(tree_dir(&format!("assets/|{}", t("Imágenes y diagramas", "Images & diagrams")), "assets/", vec![]));
+    if layout == ProjectLayout::Academic {
+        items.push(tree_file(&format!("references.bib|{}", t("Bibliografía", "Bibliography")), "references.bib"));
+    }
+    items.push(tree_file(&format!("main.typ|{}", t("Documento principal", "Main document")), "main.typ"));
+    items.push(tree_file(&format!(".folio/config.toml|{}", t("Ajustes del proyecto", "Project settings")), ".folio/config.toml"));
+    items
+}
+
+fn build_dual_preview_items(is_es: bool) -> Vec<TreeItem> {
+    let t = |es: &'static str, en: &'static str| if is_es { es } else { en };
+    vec![
+        tree_dir(
+            &format!("markdown/|{}", t("Contenido en Markdown", "Markdown content")),
+            "markdown/",
+            vec![tree_file(&format!("index.md|{}", t("Entrada Markdown", "Markdown entry")), "index.md")],
+        ),
+        tree_dir(
+            &format!("typst/|{}", t("Edición impresa en Typst", "Print edition in Typst")),
+            "typst/",
+            vec![
+                tree_file(&format!("templates/style.typ|{}", t("Diseño centralizado", "Centralized styling")), "templates/style.typ"),
+                tree_file(&format!("main.typ|{}", t("Entrada Typst", "Typst entry")), "main.typ"),
+            ],
+        ),
+        tree_dir(&format!("assets/|{}", t("Imágenes compartidas", "Shared assets")), "assets/", vec![]),
+        tree_file(&format!(".folio/config.toml|{}", t("Ajustes del proyecto", "Project settings")), ".folio/config.toml"),
+    ]
 }
 
 fn render_structure_preview_column(
@@ -735,6 +876,10 @@ fn render_structure_preview_column(
             div()
                 .text_xs()
                 .text_color(cx.theme().muted_foreground)
-                .child("Son archivos de texto. Puedes renombrarlos o abrirlos con otro editor."),
+                .child(if state.is_es {
+                    "Son archivos de texto. Puedes renombrarlos o abrirlos con otro editor."
+                } else {
+                    "These are plain text files. You can rename or open them in any editor."
+                }),
         )
 }

@@ -138,6 +138,14 @@ pub struct PdfStudioState {
     pub page_cache: HashMap<(usize, u16), Arc<Image>>,
     /// LRU access order for `page_cache` eviction.
     pub page_lru: VecDeque<(usize, u16)>,
+    /// Tier-1 low-DPI thumbnail LRU cache keyed by `0-based page index` (max 160 entries).
+    pub thumb_cache: HashMap<usize, Arc<Image>>,
+    /// LRU access order for `thumb_cache` eviction.
+    pub thumb_lru: VecDeque<usize>,
+    /// Page indices currently being rasterized as low-DPI thumbnails.
+    pub in_flight_thumbs: HashSet<usize>,
+    /// Current visible range in the active viewport (used to skip stale off-screen raster work).
+    pub visible_range: std::ops::Range<usize>,
     /// `(page index, zoom_pct)` pairs currently being rasterized on background threads.
     pub in_flight_pages: HashSet<(usize, u16)>,
     /// `(page index, zoom_pct)` pairs that failed rasterization (prevents infinite retry loops).
@@ -226,10 +234,10 @@ impl PdfStudioState {
         }
     }
 
-    /// Inserts a rasterized page into the bounded LRU cache (max 24 pages).
+    /// Inserts a rasterized HD page into the strictly bounded LRU cache (max 16 pages).
     pub fn cache_page(&mut self, index: usize, zoom_pct: u16, image: Arc<Image>) {
-        const MIN_CACHED_PAGES: usize = 24;
-        let max_pages = MIN_CACHED_PAGES.max(self.last_visible_span.saturating_add(8));
+        const MAX_HD_PAGES: usize = 16;
+        let max_pages = MAX_HD_PAGES.max(self.last_visible_span.saturating_add(4));
         let key = (index, zoom_pct);
         self.page_lru.retain(|&k| k != key);
         self.page_lru.push_back(key);
@@ -241,11 +249,27 @@ impl PdfStudioState {
         }
     }
 
+    /// Inserts a low-DPI thumbnail into the Tier-1 LRU cache (max 160 pages).
+    pub fn cache_thumb(&mut self, index: usize, image: Arc<Image>) {
+        const MAX_THUMBS: usize = 160;
+        self.thumb_lru.retain(|&k| k != index);
+        self.thumb_lru.push_back(index);
+        self.thumb_cache.insert(index, image);
+        while self.thumb_lru.len() > MAX_THUMBS {
+            if let Some(oldest) = self.thumb_lru.pop_front() {
+                self.thumb_cache.remove(&oldest);
+            }
+        }
+    }
+
     /// Clears all cached page bitmaps and text layers (used on recompile).
     pub fn clear_page_cache(&mut self) {
         self.page_cache.clear();
         self.page_lru.clear();
+        self.thumb_cache.clear();
+        self.thumb_lru.clear();
         self.in_flight_pages.clear();
+        self.in_flight_thumbs.clear();
         self.failed_pages.clear();
         self.text_layers.clear();
         self.text_in_flight.clear();

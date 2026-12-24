@@ -382,17 +382,16 @@ impl FolioShell {
             total_pages,
             cx.processor(move |this, range: std::ops::Range<usize>, _win, cx| {
                 let active = this.doc_viewer_active_page;
-                let cache_zoom = this.pdf_studio.zoom_pct;
                 if range
                     .clone()
-                    .any(|idx| !this.pdf_studio.page_cache.contains_key(&(idx, cache_zoom)))
+                    .any(|idx| !this.pdf_studio.thumb_cache.contains_key(&idx))
                 {
-                    this.request_pdf_pages(range.clone(), cx);
+                    this.request_pdf_thumbs(range.clone(), cx);
                 }
                 let mut out = Vec::with_capacity(range.len());
                 for idx in range {
                     let is_active = idx == active;
-                    let cached = this.pdf_studio.page_cache.get(&(idx, cache_zoom)).cloned();
+                    let cached = this.pdf_studio.thumb_cache.get(&idx).cloned();
                     let has_img = cached.is_some();
                     let thumb_body = render_page_surface(idx, cached, true, cx);
                     out.push(
@@ -604,6 +603,7 @@ impl FolioShell {
     ) -> impl IntoElement + use<> {
         let cols_safe = cols.max(1);
         let row_count = total_pages.div_ceil(cols_safe);
+        let zoom_pct = self.doc_viewer_zoom_pct.clamp(40, 200);
 
         div()
             .flex_1()
@@ -614,14 +614,13 @@ impl FolioShell {
                     "doc-viewer-spread-list",
                     row_count,
                     cx.processor(move |this, range: std::ops::Range<usize>, _win, cx| {
-                        let cache_zoom = this.pdf_studio.zoom_pct;
                         if let (Some(first_row), Some(last_row)) =
                             (range.clone().next(), range.clone().last())
                         {
                             let p_start = (first_row * cols_safe).min(total_pages);
                             let p_end = ((last_row + 1) * cols_safe).min(total_pages);
                             if p_start < p_end {
-                                this.request_pdf_pages(p_start..p_end, cx);
+                                this.request_pdf_pages_at_zoom(p_start..p_end, zoom_pct, cx);
                             }
                         }
                         let mut out = Vec::with_capacity(range.len());
@@ -638,8 +637,19 @@ impl FolioShell {
                                 .justify_center()
                                 .gap_6();
                             for page_idx in start_idx..end_idx {
-                                let cached =
-                                    this.pdf_studio.page_cache.get(&(page_idx, cache_zoom)).cloned();
+                                let cached = this
+                                    .pdf_studio
+                                    .page_cache
+                                    .get(&(page_idx, zoom_pct))
+                                    .cloned()
+                                    .or_else(|| {
+                                        this.pdf_studio
+                                            .page_cache
+                                            .iter()
+                                            .find(|((p, _), _)| *p == page_idx)
+                                            .map(|(_, img)| Arc::clone(img))
+                                    })
+                                    .or_else(|| this.pdf_studio.thumb_cache.get(&page_idx).cloned());
                                 row = row.child(render_spread_sheet(
                                     cached,
                                     page_idx,

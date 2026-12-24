@@ -5,12 +5,13 @@ use std::sync::Arc;
 use folio_settings::i18n::LocalizedMessage;
 use folio_settings::i18n::locales::keys;
 use gpui_kit::assets::IconName as LucideIcon;
-use gpui_kit::base::{Selectable as _, StyledExt as _};
+use gpui_kit::base::StyledExt as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::list::ListItem;
 use gpui_kit::component::resizable::{h_resizable, resizable_panel};
 use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::skeleton::Skeleton;
+use gpui_kit::component::tab::{Tab, TabBar};
 use gpui_kit::component::{ActiveTheme as _, Disableable as _, Icon, Sizable as _};
 use gpui_kit::gpui::{
     AnyElement, Context, ElementId, FontWeight, Image, ImageSource, InteractiveElement as _,
@@ -194,31 +195,18 @@ impl FolioShell {
         });
         let zoom_pct = self.doc_viewer_zoom_pct.clamp(40, 200);
 
-        let scope_toggle = div()
-            .p_0p5()
-            .rounded(cx.theme().radius)
-            .bg(cx.theme().secondary)
-            .h_flex()
-            .items_center()
-            .gap_0p5()
-            .child(
-                Button::new("doc-viewer-scope-chapter")
-                    .ghost()
-                    .xsmall()
-                    .selected(false)
-                    .label(chapter_lbl)
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        this.doc_viewer_open = false;
-                        cx.notify();
-                    })),
-            )
-            .child(
-                Button::new("doc-viewer-scope-document")
-                    .ghost()
-                    .xsmall()
-                    .selected(true)
-                    .label(doc_lbl),
-            );
+        let scope_toggle = TabBar::new("doc-viewer-scope-tabs")
+            .segmented()
+            .xsmall()
+            .selected_index(1)
+            .on_click(cx.listener(|this, idx: &usize, _, cx| {
+                if *idx == 0 {
+                    this.doc_viewer_open = false;
+                    cx.notify();
+                }
+            }))
+            .child(Tab::new().label(chapter_lbl))
+            .child(Tab::new().label(doc_lbl));
 
         let right_controls = div()
             .h_flex()
@@ -292,46 +280,19 @@ impl FolioShell {
         let pages_lbl = self.t(&LocalizedMessage::new(keys::IDE_VIEWER_TAB_PAGES));
         let outline_lbl = self.t(&LocalizedMessage::new(keys::IDE_VIEWER_TAB_OUTLINE));
 
-        let rail_tabs = div()
-            .w_full()
-            .px_2()
-            .pb_2()
-            .border_b_1()
-            .border_color(cx.theme().border.opacity(0.6))
-            .child(
-                div()
-                    .w_full()
-                    .p_0p5()
-                    .rounded(cx.theme().radius)
-                    .bg(cx.theme().secondary)
-                    .h_flex()
-                    .items_center()
-                    .gap_0p5()
-                    .child(
-                        Button::new("doc-rail-tab-pages")
-                            .ghost()
-                            .xsmall()
-                            .flex_1()
-                            .selected(!self.doc_viewer_rail_outline)
-                            .label(pages_lbl)
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.doc_viewer_rail_outline = false;
-                                cx.notify();
-                            })),
-                    )
-                    .child(
-                        Button::new("doc-rail-tab-outline")
-                            .ghost()
-                            .xsmall()
-                            .flex_1()
-                            .selected(self.doc_viewer_rail_outline)
-                            .label(outline_lbl)
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.doc_viewer_rail_outline = true;
-                                cx.notify();
-                            })),
-                    ),
-            );
+        let rail_tabs = div().w_full().px_2().pb_2().child(
+            TabBar::new("doc-viewer-rail-tabs")
+                .segmented()
+                .xsmall()
+                .w_full()
+                .selected_index(usize::from(self.doc_viewer_rail_outline))
+                .on_click(cx.listener(|this, idx: &usize, _, cx| {
+                    this.doc_viewer_rail_outline = *idx == 1;
+                    cx.notify();
+                }))
+                .child(Tab::new().flex_1().label(pages_lbl))
+                .child(Tab::new().flex_1().label(outline_lbl)),
+        );
 
         let rail_body = if self.doc_viewer_rail_outline {
             motion::section_fade_in(

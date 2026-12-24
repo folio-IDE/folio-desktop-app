@@ -14,7 +14,7 @@ use gpui_kit::component::{ActiveTheme as _, Disableable as _, Icon, Sizable as _
 use gpui_kit::gpui::{
     AnyElement, Context, ElementId, FontWeight, Image, ImageSource, InteractiveElement as _,
     IntoElement, ParentElement as _, ScrollStrategy, SharedString, StatefulInteractiveElement as _,
-    Styled as _, Window, div, img, px, rgb, uniform_list,
+    Styled as _, Window, div, img, px, relative, rgb, uniform_list,
 };
 use gpui_kit::prelude::FluentBuilder as _;
 
@@ -150,10 +150,10 @@ impl FolioShell {
                     .rounded(px(2.0))
                     .border_1()
                     .border_color(cx.theme().border)
-                    .bg(cx.theme().background)
+                    .bg(cx.theme().popover)
                     .shadow_md()
                     .overflow_hidden()
-                    .child(render_page_skeleton_surface(cx)),
+                    .child(render_sheet_skeleton(cx)),
             );
         }
 
@@ -394,12 +394,15 @@ impl FolioShell {
                 for idx in range {
                     let is_active = idx == active;
                     let cached = this.pdf_studio.page_cache.get(&(idx, cache_zoom)).cloned();
-                    let thumb_body = render_page_surface(cached, cx);
+                    let has_img = cached.is_some();
+                    let thumb_body = render_page_surface(idx, cached, true, cx);
                     out.push(
                         div()
                             .id(ElementId::Name(format!("doc-thumb-{idx}").into()))
                             .w_full()
                             .py_1p5()
+                            .rounded(cx.theme().radius)
+                            .hover(|s| s.bg(cx.theme().secondary.opacity(0.45)))
                             .v_flex()
                             .items_center()
                             .gap_1()
@@ -415,7 +418,11 @@ impl FolioShell {
                                     .w(px(thumb_w))
                                     .h(px(thumb_h))
                                     .rounded(px(2.0))
-                                    .bg(rgb(0x00FF_FFFF))
+                                    .bg(if has_img {
+                                        rgb(0x00FF_FFFF).into()
+                                    } else {
+                                        cx.theme().popover
+                                    })
                                     .when(is_active, |el| {
                                         el.border_2().border_color(cx.theme().primary)
                                     })
@@ -615,7 +622,8 @@ fn render_spread_sheet(
     sheet_h: f32,
     cx: &gpui_kit::App,
 ) -> impl IntoElement + use<> {
-    let body = render_page_surface(cached, cx);
+    let has_img = cached.is_some();
+    let body = render_page_surface(page_idx, cached, false, cx);
     div()
         .id(ElementId::Name(format!("doc-spread-sheet-{page_idx}").into()))
         .w(px(sheet_w))
@@ -624,30 +632,89 @@ fn render_spread_sheet(
         .rounded(px(2.0))
         .border_1()
         .border_color(cx.theme().border)
-        .bg(rgb(0x00FF_FFFF))
+        .bg(if has_img {
+            rgb(0x00FF_FFFF).into()
+        } else {
+            cx.theme().popover
+        })
         .shadow_md()
         .overflow_hidden()
         .child(body)
 }
 
-fn render_page_surface(cached: Option<Arc<Image>>, cx: &gpui_kit::App) -> AnyElement {
+fn render_page_surface(
+    page_idx: usize,
+    cached: Option<Arc<Image>>,
+    is_thumb: bool,
+    cx: &gpui_kit::App,
+) -> AnyElement {
     if let Some(image) = cached {
-        img(ImageSource::Image(image)).size_full().into_any_element()
+        let fade_id = if is_thumb {
+            ElementId::Name(format!("doc-thumb-fade-{page_idx}").into())
+        } else {
+            ElementId::Name(format!("doc-sheet-fade-{page_idx}").into())
+        };
+        motion::fade_in_once(fade_id, 180, img(ImageSource::Image(image)).size_full())
+    } else if is_thumb {
+        render_thumb_skeleton(cx)
     } else {
-        render_page_skeleton_surface(cx)
+        render_sheet_skeleton(cx)
     }
 }
 
-fn render_page_skeleton_surface(cx: &gpui_kit::App) -> AnyElement {
+fn render_thumb_skeleton(cx: &gpui_kit::App) -> AnyElement {
     div()
         .size_full()
-        .p_5()
+        .p_2()
         .v_flex()
-        .gap_2p5()
+        .gap_1p5()
         .child(
             Skeleton::new()
-                .w(px(110.0))
-                .h(px(12.0))
+                .w(relative(0.58))
+                .h(px(4.0))
+                .rounded(cx.theme().radius),
+        )
+        .child(
+            Skeleton::new()
+                .secondary()
+                .w_full()
+                .h(px(3.0))
+                .rounded(cx.theme().radius),
+        )
+        .child(
+            Skeleton::new()
+                .secondary()
+                .w(relative(0.86))
+                .h(px(3.0))
+                .rounded(cx.theme().radius),
+        )
+        .child(
+            Skeleton::new()
+                .secondary()
+                .w(relative(0.68))
+                .h(px(3.0))
+                .rounded(cx.theme().radius),
+        )
+        .child(
+            Skeleton::new()
+                .secondary()
+                .w(relative(0.92))
+                .h(px(3.0))
+                .rounded(cx.theme().radius),
+        )
+        .into_any_element()
+}
+
+fn render_sheet_skeleton(cx: &gpui_kit::App) -> AnyElement {
+    div()
+        .size_full()
+        .p_8()
+        .v_flex()
+        .gap_3()
+        .child(
+            Skeleton::new()
+                .w(relative(0.46))
+                .h(px(14.0))
                 .rounded(cx.theme().radius),
         )
         .child(
@@ -660,6 +727,28 @@ fn render_page_skeleton_surface(cx: &gpui_kit::App) -> AnyElement {
         .child(
             Skeleton::new()
                 .secondary()
+                .w(relative(0.94))
+                .h(px(8.0))
+                .rounded(cx.theme().radius),
+        )
+        .child(
+            Skeleton::new()
+                .secondary()
+                .w(relative(0.78))
+                .h(px(8.0))
+                .rounded(cx.theme().radius),
+        )
+        .child(
+            Skeleton::new()
+                .secondary()
+                .w_full()
+                .h(px(96.0))
+                .my_2()
+                .rounded(cx.theme().radius),
+        )
+        .child(
+            Skeleton::new()
+                .secondary()
                 .w_full()
                 .h(px(8.0))
                 .rounded(cx.theme().radius),
@@ -667,7 +756,14 @@ fn render_page_skeleton_surface(cx: &gpui_kit::App) -> AnyElement {
         .child(
             Skeleton::new()
                 .secondary()
-                .w(px(160.0))
+                .w(relative(0.84))
+                .h(px(8.0))
+                .rounded(cx.theme().radius),
+        )
+        .child(
+            Skeleton::new()
+                .secondary()
+                .w(relative(0.62))
                 .h(px(8.0))
                 .rounded(cx.theme().radius),
         )

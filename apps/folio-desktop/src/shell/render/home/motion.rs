@@ -97,6 +97,23 @@ pub(crate) fn breathing_pulse(
         .into_any_element()
 }
 
+/// Smoothly fades in freshly loaded content (e.g., rasterized PDF page replacing a Skeleton).
+pub(crate) fn fade_in_once(
+    id: impl Into<ElementId>,
+    duration_ms: u64,
+    child: impl IntoElement,
+) -> AnyElement {
+    div()
+        .size_full()
+        .child(child)
+        .with_animation(
+            id.into(),
+            Animation::new(Duration::from_millis(duration_ms)).with_easing(ease_out_quint()),
+            gpui_kit::gpui::Styled::opacity,
+        )
+        .into_any_element()
+}
+
 /// Interruptible spring value driven by `cx.theme().motion_tokens().spring_control`.
 #[allow(dead_code)]
 pub(crate) fn spring_factor(

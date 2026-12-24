@@ -95,13 +95,14 @@ impl FolioShell {
             hero.into_any_element()
         };
 
-        div()
+        let root = div()
             .size_full()
             .v_flex()
             .items_center()
             .justify_between()
             .child(upper_area)
-            .child(bottom_composer)
+            .child(bottom_composer);
+        self.apply_agent_typography(root)
     }
 
     fn render_home_chat_feed(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {

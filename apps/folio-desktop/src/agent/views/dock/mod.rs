@@ -29,6 +29,25 @@ use gpui_kit::prelude::FluentBuilder as _;
 use std::path::PathBuf;
 
 impl FolioShell {
+    pub(crate) fn apply_agent_typography(&self, mut el: gpui_kit::Div) -> gpui_kit::Div {
+        if let Some(family) = self
+            .config
+            .agent
+            .ui_font_family
+            .as_deref()
+            .or(self.config.general.ui_font_family.as_deref())
+        {
+            el = el.font_family(family.to_owned());
+        }
+        let size_px = self
+            .config
+            .agent
+            .ui_font_size_px
+            .unwrap_or(self.config.general.ui_font_size_px)
+            .clamp(11, 24);
+        el.text_size(px(f32::from(size_px)))
+    }
+
     pub(crate) fn sync_agent_scroller(&mut self, cx: &mut Context<Self>) {
         let (thread_id, row_count, tail_sig) = agent_feed_sync_signature(&self.agent_panel);
         let (prev_thread_id, prev_count, prev_tail_sig) = &self.agent_scroller_sync;
@@ -135,20 +154,14 @@ impl FolioShell {
             )
         };
 
-        let mut panel_wrap = div()
+        let panel_wrap = div()
             .relative()
             .size_full()
             .v_flex()
             .when_some(suggestion_bar, gpui_kit::gpui::ParentElement::child)
             .child(div().flex_1().min_h_0().w_full().child(body_el))
             .when_some(skills_popover, gpui_kit::gpui::ParentElement::child);
-        if let Some(ref family) = self.config.agent.ui_font_family {
-            panel_wrap = panel_wrap.font_family(family.clone());
-        }
-        if let Some(size_px) = self.config.agent.ui_font_size_px {
-            panel_wrap = panel_wrap.text_size(px(f32::from(size_px)));
-        }
-        panel_wrap
+        self.apply_agent_typography(panel_wrap)
     }
 
     fn build_skill_context_signals(&self, workspace_files: &[PathBuf]) -> SkillContextSignals {

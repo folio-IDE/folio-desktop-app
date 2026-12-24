@@ -88,7 +88,6 @@ pub(super) fn render_chat_entry(
                     div()
                         .w_full()
                         .min_w_0()
-                        .text_xs()
                         .text_color(cx.theme().foreground)
                         .child(text.clone()),
                 );
@@ -166,7 +165,7 @@ pub(super) fn render_chat_entry(
             let body = Bubble::new()
                 .with_variant(BubbleVariant::Ghost)
                 .w_full()
-                .child(div().w_full().min_w_0().text_xs().child(md_view));
+                .child(div().w_full().min_w_0().child(md_view));
             let footer = MessageFooter::new()
                 .content_inset(false)
                 .child(

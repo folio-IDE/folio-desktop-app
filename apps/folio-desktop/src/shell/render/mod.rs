@@ -2,7 +2,7 @@
 
 use super::*;
 
-mod home;
+pub(crate) mod home;
 mod new_project_modal;
 impl Render for FolioShell {
     #[expect(clippy::too_many_lines)]

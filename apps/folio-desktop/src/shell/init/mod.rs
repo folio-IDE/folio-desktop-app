@@ -301,6 +301,7 @@ impl FolioShell {
             home_history_expanded_ws: BTreeSet::new(),
             home_project_thumbs: HashMap::new(),
             home_project_thumb_loading: BTreeSet::new(),
+            project_snapshots: crate::shell::render::home::snapshots::ProjectSnapshotStore::load_default(),
             onboarding_open: !config.general.onboarding_completed,
             onboarding_splash: !config.general.onboarding_completed,
             onboarding_splash_progress: 0.0,

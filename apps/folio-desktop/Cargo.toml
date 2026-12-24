@@ -55,9 +55,11 @@ lsp-types = "0.97"
 portable-pty.workspace = true
 reqwest = { version = "0.12", default-features = false, features = ["blocking", "json", "rustls-tls"] }
 rodio = { version = "0.20", default-features = false, features = ["wav"] }
+serde.workspace = true
 serde_json = "1"
 sha2 = "0.11"
 tokio.workspace = true
+toml.workspace = true
 
 [target.'cfg(windows)'.build-dependencies]
 winresource = "0.1"

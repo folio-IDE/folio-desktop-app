@@ -7,6 +7,7 @@ use gpui_kit::component::badge::Badge;
 use gpui_kit::component::list::ListItem;
 use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::skeleton::Skeleton;
+use gpui_kit::component::tag::Tag;
 use gpui_kit::gpui::{AnyElement, ClickEvent, Image, ImageFormat, ObjectFit, img};
 
 impl FolioShell {
@@ -37,6 +38,15 @@ impl FolioShell {
                     .on_click(cx.listener(Self::open_new_project_modal)),
             );
 
+        let featured_path = self
+            .home_selected_project
+            .clone()
+            .or_else(|| recents.first().cloned());
+
+        let featured_card = featured_path
+            .as_deref()
+            .map(|p| self.render_continue_where_left_off_card(p, cx));
+
         let list = div()
             .id("home-projects-scroll")
             .w_full()
@@ -45,6 +55,7 @@ impl FolioShell {
             .overflow_y_scrollbar()
             .v_flex()
             .gap_3()
+            .when_some(featured_card, gpui_kit::gpui::ParentElement::child)
             .when(recents.is_empty(), |el| {
                 el.child(
                     div()
@@ -74,6 +85,33 @@ impl FolioShell {
             .child(list)
     }
 
+    pub(crate) fn update_active_project_snapshot(&mut self) {
+        let Some(ws) = &self.workspace else {
+            return;
+        };
+        let ws_root = ws.root().to_path_buf();
+        let mut snap = self
+            .project_snapshots
+            .get(&ws_root)
+            .cloned()
+            .unwrap_or_else(|| super::snapshots::inspect_project_snapshot_from_disk(&ws_root));
+        if let Some(doc) = self.active_doc() {
+            snap.last_file = Some(doc.as_str().to_owned());
+        }
+        match &self.preview {
+            crate::authoring::preview::PreviewContent::Pages(pages) if !pages.is_empty() => {
+                snap.page_count = Some(pages.len());
+            }
+            crate::authoring::preview::PreviewContent::LazyPdf { page_count, .. } => {
+                snap.page_count = Some(*page_count);
+            }
+            _ => {}
+        }
+        snap.diagnostics_count = self.diagnostics.len();
+        snap.updated_epoch_secs = folio_agent::infrastructure::threads::now_epoch_secs();
+        self.project_snapshots.upsert(&ws_root, snap);
+    }
+
     pub(crate) fn ensure_latest_project_thumbnail(&mut self, cx: &mut Context<Self>) {
         let target = self
             .home_selected_project
@@ -89,9 +127,10 @@ impl FolioShell {
         ws_path: &std::path::Path,
         cx: &mut Context<Self>,
     ) {
-        if self.home_project_thumbs.contains_key(ws_path)
-            || self.home_project_thumb_loading.contains(ws_path)
-        {
+        let needs_thumb = !self.home_project_thumbs.contains_key(ws_path)
+            && !self.home_project_thumb_loading.contains(ws_path);
+        let needs_snap = self.project_snapshots.get(ws_path).is_none();
+        if !needs_thumb && !needs_snap {
             return;
         }
         let typst_bin = self
@@ -100,24 +139,125 @@ impl FolioShell {
             .and_then(|rw| rw.read().ok().and_then(|g| g.clone()))
             .unwrap_or_else(|| PathBuf::from("typst"));
         let ws_owned = ws_path.to_path_buf();
-        self.home_project_thumb_loading.insert(ws_owned.clone());
+        if needs_thumb {
+            self.home_project_thumb_loading.insert(ws_owned.clone());
+        }
 
         cx.spawn(async move |this, cx| {
             let ws_bg = ws_owned.clone();
-            let result = std::thread::spawn(move || render_project_thumbnail(&typst_bin, &ws_bg))
-                .join()
-                .ok()
-                .flatten();
+            let (thumb_res, snap_res) = std::thread::spawn(move || {
+                let thumb = if needs_thumb {
+                    render_project_thumbnail(&typst_bin, &ws_bg)
+                } else {
+                    None
+                };
+                let snap = if needs_snap {
+                    Some(super::snapshots::inspect_project_snapshot_from_disk(&ws_bg))
+                } else {
+                    None
+                };
+                (thumb, snap)
+            })
+            .join()
+            .unwrap_or((None, None));
 
             let _ = this.update(cx, |shell, cx| {
-                shell.home_project_thumb_loading.remove(&ws_owned);
-                shell
-                    .home_project_thumbs
-                    .insert(ws_owned, result.map(Arc::new));
+                if needs_thumb {
+                    shell.home_project_thumb_loading.remove(&ws_owned);
+                    shell
+                        .home_project_thumbs
+                        .insert(ws_owned.clone(), thumb_res.map(Arc::new));
+                }
+                if let Some(snap) = snap_res {
+                    shell.project_snapshots.upsert(&ws_owned, snap);
+                }
                 cx.notify();
             });
         })
         .detach();
+    }
+
+    fn render_continue_where_left_off_card(
+        &self,
+        path: &std::path::Path,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let snap = self.project_snapshots.get(path);
+        let folder_name = path.file_name().map_or_else(
+            || path.to_string_lossy().into_owned(),
+            |n| n.to_string_lossy().into_owned(),
+        );
+        let title = snap
+            .and_then(|s| s.title.as_deref())
+            .filter(|t| !t.trim().is_empty())
+            .unwrap_or(&folder_name)
+            .to_owned();
+        let subtitle = snap
+            .and_then(|s| s.last_file.as_deref())
+            .map_or_else(|| path.display().to_string(), str::to_owned);
+        let pills = render_snapshot_pills(snap);
+        let thumb_el = self.render_project_thumb_box(path, cx);
+        let path_open = path.to_path_buf();
+
+        div()
+            .w_full()
+            .p_4()
+            .rounded(cx.theme().radius_lg)
+            .border_1()
+            .border_color(cx.theme().border)
+            .bg(cx.theme().popover)
+            .h_flex()
+            .items_center()
+            .justify_between()
+            .gap_4()
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .h_flex()
+                    .items_center()
+                    .gap_4()
+                    .when_some(thumb_el, gpui_kit::gpui::ParentElement::child)
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .v_flex()
+                            .gap_1()
+                            .child(
+                                div()
+                                    .text_xs()
+                                    .text_color(cx.theme().muted_foreground)
+                                    .child("Continúa donde lo dejaste"),
+                            )
+                            .child(
+                                div()
+                                    .truncate()
+                                    .text_base()
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(cx.theme().foreground)
+                                    .child(title),
+                            )
+                            .child(
+                                div()
+                                    .truncate()
+                                    .text_xs()
+                                    .text_color(cx.theme().muted_foreground)
+                                    .child(subtitle),
+                            )
+                            .child(pills),
+                    ),
+            )
+            .child(
+                Button::new("home-featured-open")
+                    .outline()
+                    .small()
+                    .label("Abrir")
+                    .on_click(cx.listener(move |this, _, win, cx| {
+                        this.select_home_project(Some(path_open.clone()), cx);
+                        this.open_home_project_in_editor(win, cx);
+                    })),
+            )
     }
 
     fn render_home_project_card(
@@ -134,39 +274,6 @@ impl FolioShell {
             "Idle"
         };
 
-        let show_thumb = ix == 0 || is_selected;
-        let thumb_el = show_thumb
-            .then(|| self.render_project_thumb_box(path, cx))
-            .flatten();
-
-        let body_col = div()
-            .flex_1()
-            .min_w_0()
-            .v_flex()
-            .child(
-                div()
-                    .px_3()
-                    .pt_2()
-                    .pb_1()
-                    .text_xs()
-                    .text_color(cx.theme().muted_foreground)
-                    .child(status_label),
-            )
-            .child(self.render_home_project_card_rows(ix, path, cx));
-
-        let content = match thumb_el {
-            Some(thumb) => div()
-                .w_full()
-                .h_flex()
-                .items_start()
-                .gap_3()
-                .p_3()
-                .child(thumb)
-                .child(body_col)
-                .into_any_element(),
-            None => body_col.into_any_element(),
-        };
-
         div()
             .w_full()
             .rounded(cx.theme().radius_lg)
@@ -176,7 +283,16 @@ impl FolioShell {
             .overflow_hidden()
             .v_flex()
             .child(header)
-            .child(content)
+            .child(
+                div()
+                    .px_3()
+                    .pt_2()
+                    .pb_1()
+                    .text_xs()
+                    .text_color(cx.theme().muted_foreground)
+                    .child(status_label),
+            )
+            .child(self.render_home_project_card_rows(ix, path, cx))
     }
 
     fn render_project_thumb_box(
@@ -565,6 +681,50 @@ fn render_section_row(
                 ),
         )
         .child(Icon::new(if checked { IconName::Check } else { IconName::ChevronRight }).small())
+}
+
+fn render_snapshot_pills(
+    snap: Option<&super::snapshots::ProjectSnapshot>,
+) -> impl IntoElement + use<> {
+    let preset_lang = match (
+        snap.and_then(|s| s.preset.as_deref()),
+        snap.and_then(|s| s.language.as_deref()),
+    ) {
+        (Some(p), Some(l)) => Some(format!("{p}, {l}")),
+        (Some(p), None) => Some(p.to_owned()),
+        (None, Some(l)) => Some(l.to_owned()),
+        (None, None) => None,
+    };
+    let pages_label = snap.and_then(|s| s.page_count).map(|n| {
+        if n == 1 {
+            "1 página".to_owned()
+        } else {
+            format!("{n} páginas")
+        }
+    });
+    let diag_count = snap.map_or(0, |s| s.diagnostics_count);
+    let diag_label = if diag_count == 1 {
+        "1 problema".to_owned()
+    } else {
+        format!("{diag_count} problemas")
+    };
+
+    div()
+        .pt_1()
+        .h_flex()
+        .items_center()
+        .gap_1p5()
+        .when_some(preset_lang, |el, label| {
+            el.child(Tag::secondary().xsmall().child(label))
+        })
+        .when_some(pages_label, |el, label| {
+            el.child(Tag::secondary().xsmall().child(label))
+        })
+        .child(if diag_count > 0 {
+            Tag::warning().xsmall().child(diag_label)
+        } else {
+            Tag::secondary().xsmall().child(diag_label)
+        })
 }
 
 fn render_project_thumbnail(

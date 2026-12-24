@@ -190,6 +190,7 @@ impl FolioShell {
                                 .label("Chat")
                                 .tooltip("Volver al Chat Agent-First")
                                 .on_click(cx.listener(|this, _, _, cx| {
+                                    this.update_active_project_snapshot();
                                     this.editor_workspace_mode = false;
                                     this.home_section = crate::shell::HomeSection::Compose;
                                     cx.notify();

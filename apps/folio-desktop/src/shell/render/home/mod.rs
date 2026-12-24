@@ -1,6 +1,7 @@
 mod compose;
 mod sections;
 mod sidebar;
+pub(crate) mod snapshots;
 
 use std::path::Path;
 

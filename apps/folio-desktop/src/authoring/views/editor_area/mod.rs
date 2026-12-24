@@ -27,13 +27,19 @@ impl FolioShell {
     #[expect(clippy::too_many_lines)]
     pub(crate) fn render_editor_area(&self, window: &Window, cx: &mut Context<Self>) -> impl IntoElement {
         if self.settings_open {
-            return self.render_settings_view(cx).into_any_element();
+            return crate::shell::render::home::motion::section_fade_in(
+                "ide-view-settings",
+                self.render_settings_view(cx),
+            );
         }
         if self.doc_viewer_open {
             return self.render_document_viewer(window, cx);
         }
         if self.pdf_studio.open {
-            return self.render_pdf_studio_host(window, cx);
+            return crate::shell::render::home::motion::section_fade_in(
+                "ide-view-pdf-studio",
+                self.render_pdf_studio_host(window, cx),
+            );
         }
         if let Some(detail) = self.selected_commit.clone() {
             let large_diff_warning = match &self.commit_diff_status {

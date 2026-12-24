@@ -121,6 +121,7 @@ pub struct FolioShell {
     pub(crate) next_terminal_seq: usize,
     pub(crate) pdf_studio: PdfStudioState,
     pub(crate) doc_viewer_open: bool,
+    pub(crate) doc_viewer_rail_outline: bool,
     pub(crate) doc_viewer_active_page: usize,
     pub(crate) doc_viewer_zoom_pct: u16,
     pub(crate) doc_viewer_scroll: gpui_kit::gpui::UniformListScrollHandle,

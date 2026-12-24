@@ -305,5 +305,8 @@ _version: 1
 "ide.status.chapters.other": "{count} chapters"
 "ide.status.words.one": "{count} word"
 "ide.status.words.other": "{count} words"
+"ide.viewer.tab_pages": "Pages"
+"ide.viewer.tab_outline": "Outline"
+"ide.viewer.outline_empty": "No headings found"
 "diagnostics.summary.one": "{count} issue found"
 "diagnostics.summary.other": "{count} issues found"

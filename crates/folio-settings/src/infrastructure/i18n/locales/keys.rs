@@ -749,3 +749,10 @@ pub const IDE_STATUS_PAGES: MessageKey = MessageKey::from_static("ide.status.pag
 pub const IDE_STATUS_CHAPTERS: MessageKey = MessageKey::from_static("ide.status.chapters");
 /// IDE status bar words count (pluralized with `count`).
 pub const IDE_STATUS_WORDS: MessageKey = MessageKey::from_static("ide.status.words");
+/// IDE Document Viewer rail tab: Pages.
+pub const IDE_VIEWER_TAB_PAGES: MessageKey = MessageKey::from_static("ide.viewer.tab_pages");
+/// IDE Document Viewer rail tab: Outline/Index.
+pub const IDE_VIEWER_TAB_OUTLINE: MessageKey = MessageKey::from_static("ide.viewer.tab_outline");
+/// IDE Document Viewer empty outline hint.
+pub const IDE_VIEWER_OUTLINE_EMPTY: MessageKey =
+    MessageKey::from_static("ide.viewer.outline_empty");

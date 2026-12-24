@@ -1,4 +1,4 @@
-//! Advanced full-project Document Viewer (2-page spread + left page thumbnail rail).
+//! Advanced full-project Document Viewer (responsive multi-column pages + Páginas/Índice rail).
 
 use std::sync::Arc;
 
@@ -7,7 +7,9 @@ use folio_settings::i18n::locales::keys;
 use gpui_kit::assets::IconName as LucideIcon;
 use gpui_kit::base::{Selectable as _, StyledExt as _};
 use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::spinner::Spinner;
+use gpui_kit::component::list::ListItem;
+use gpui_kit::component::scroll::ScrollableElement as _;
+use gpui_kit::component::skeleton::Skeleton;
 use gpui_kit::component::{ActiveTheme as _, Disableable as _, Icon, Sizable as _};
 use gpui_kit::gpui::{
     AnyElement, Context, ElementId, FontWeight, Image, ImageSource, InteractiveElement as _,
@@ -17,6 +19,11 @@ use gpui_kit::gpui::{
 use gpui_kit::prelude::FluentBuilder as _;
 
 use crate::shell::FolioShell;
+use crate::shell::render::home::motion;
+
+const RAIL_WIDTH: f32 = 164.0;
+const BASE_SHEET_WIDTH: f32 = 560.0;
+const SHEET_GAP: f32 = 24.0;
 
 impl FolioShell {
     /// Opens the full-project Document Viewer and compiles the project bundle.
@@ -37,7 +44,7 @@ impl FolioShell {
 
     pub(super) fn render_document_viewer(
         &self,
-        _window: &Window,
+        window: &Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let total_pages = self.pdf_studio.page_count;
@@ -46,25 +53,13 @@ impl FolioShell {
         } else {
             self.doc_viewer_active_page.min(total_pages - 1) + 1
         };
+        let (cols, sheet_w, sheet_h) = self.compute_doc_viewer_grid(window);
 
         let subbar = self.render_doc_viewer_subbar(current_page, total_pages, cx);
         let body = if let Some(err) = self.pdf_studio.error.clone() {
             render_doc_viewer_error(err, cx)
         } else if self.pdf_studio.compiling && total_pages == 0 {
-            div()
-                .size_full()
-                .flex()
-                .items_center()
-                .justify_center()
-                .gap_2()
-                .child(Spinner::new().small().color(cx.theme().primary))
-                .child(
-                    div()
-                        .text_sm()
-                        .text_color(cx.theme().muted_foreground)
-                        .child(self.t(&LocalizedMessage::new(keys::PREVIEW_COMPILING))),
-                )
-                .into_any_element()
+            self.render_doc_viewer_compiling_skeleton(cols, sheet_w, sheet_h, cx)
         } else if total_pages == 0 {
             div()
                 .size_full()
@@ -80,18 +75,101 @@ impl FolioShell {
                 .size_full()
                 .h_flex()
                 .overflow_hidden()
-                .child(self.render_doc_viewer_thumbnails(total_pages, cx))
-                .child(self.render_doc_viewer_spread_canvas(total_pages, cx))
+                .child(self.render_doc_viewer_rail(total_pages, cols, cx))
+                .child(self.render_doc_viewer_spread_canvas(
+                    total_pages,
+                    cols,
+                    sheet_w,
+                    sheet_h,
+                    cx,
+                ))
                 .into_any_element()
         };
 
-        div()
+        let root = div()
             .size_full()
             .v_flex()
             .bg(cx.theme().background)
             .overflow_hidden()
             .child(subbar)
-            .child(div().flex_1().min_h_0().w_full().child(body))
+            .child(div().flex_1().min_h_0().w_full().child(body));
+        motion::section_fade_in("doc-viewer-root", root)
+    }
+
+    fn compute_doc_viewer_grid(&self, window: &Window) -> (usize, f32, f32) {
+        let zoom_factor = f32::from(self.doc_viewer_zoom_pct.clamp(40, 200)) / 100.0;
+        let sheet_w = (BASE_SHEET_WIDTH * zoom_factor).round();
+        let sheet_h = (sheet_w * self.page_aspect_ratio()).round();
+
+        let viewport_w = f32::from(window.viewport_size().width);
+        let sidebar_w = if self.sidebar_open { 236.0 } else { 0.0 };
+        let agent_w = if self.agent_panel.open { 360.0 } else { 0.0 };
+        let avail_w = (viewport_w - sidebar_w - agent_w - RAIL_WIDTH - 48.0).max(sheet_w);
+
+        #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        let cols = ((avail_w + SHEET_GAP) / (sheet_w + SHEET_GAP))
+            .floor()
+            .max(1.0) as usize;
+        (cols, sheet_w, sheet_h)
+    }
+
+    fn page_aspect_ratio(&self) -> f32 {
+        let base = 842.0_f32 / 595.0_f32;
+        if matches!(
+            self.pdf_studio.config.orientation,
+            folio_authoring::typst::PageOrientation::Landscape
+        ) {
+            1.0 / base
+        } else {
+            base
+        }
+    }
+
+    fn render_doc_viewer_compiling_skeleton(
+        &self,
+        cols: usize,
+        sheet_w: f32,
+        sheet_h: f32,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let mut row = div()
+            .w_full()
+            .px_6()
+            .py_6()
+            .h_flex()
+            .items_start()
+            .justify_center()
+            .gap_6();
+        for idx in 0..cols.min(3) {
+            row = row.child(
+                div()
+                    .id(ElementId::Name(format!("doc-skel-sheet-{idx}").into()))
+                    .w(px(sheet_w))
+                    .h(px(sheet_h))
+                    .flex_shrink_0()
+                    .rounded(px(2.0))
+                    .border_1()
+                    .border_color(cx.theme().border)
+                    .bg(cx.theme().background)
+                    .shadow_md()
+                    .overflow_hidden()
+                    .child(render_page_skeleton_surface(cx)),
+            );
+        }
+
+        div()
+            .size_full()
+            .h_flex()
+            .overflow_hidden()
+            .child(self.render_doc_viewer_rail(0, cols, cx))
+            .child(
+                div()
+                    .flex_1()
+                    .h_full()
+                    .bg(cx.theme().muted)
+                    .overflow_hidden()
+                    .child(row),
+            )
             .into_any_element()
     }
 
@@ -103,17 +181,13 @@ impl FolioShell {
     ) -> impl IntoElement + use<> {
         let chapter_lbl = self.t(&LocalizedMessage::new(keys::IDE_PREVIEW_SCOPE_CHAPTER));
         let doc_lbl = self.t(&LocalizedMessage::new(keys::IDE_PREVIEW_SCOPE_DOCUMENT));
-        let page_lbl = if total_pages > 0 {
-            Some(
-                self.t(
-                    &LocalizedMessage::new(keys::IDE_PREVIEW_PAGE_OF)
-                        .with_arg("current", current_page.to_string())
-                        .with_arg("total", total_pages.to_string()),
-                ),
+        let page_lbl = (total_pages > 0).then(|| {
+            self.t(
+                &LocalizedMessage::new(keys::IDE_PREVIEW_PAGE_OF)
+                    .with_arg("current", current_page.to_string())
+                    .with_arg("total", total_pages.to_string()),
             )
-        } else {
-            None
-        };
+        });
         let zoom_pct = self.doc_viewer_zoom_pct.clamp(40, 200);
 
         let scope_toggle = div()
@@ -205,116 +279,280 @@ impl FolioShell {
             .child(right_controls)
     }
 
-    fn page_aspect_ratio(&self) -> f32 {
-        let base = 842.0_f32 / 595.0_f32;
-        if matches!(
-            self.pdf_studio.config.orientation,
-            folio_authoring::typst::PageOrientation::Landscape
-        ) {
-            1.0 / base
-        } else {
-            base
-        }
-    }
-
-    fn render_doc_viewer_thumbnails(
+    fn render_doc_viewer_rail(
         &self,
         total_pages: usize,
+        cols: usize,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
-        let aspect = self.page_aspect_ratio();
-        let thumb_w = 68.0_f32;
-        let thumb_h = (thumb_w * aspect).round();
+        let pages_lbl = self.t(&LocalizedMessage::new(keys::IDE_VIEWER_TAB_PAGES));
+        let outline_lbl = self.t(&LocalizedMessage::new(keys::IDE_VIEWER_TAB_OUTLINE));
+
+        let rail_tabs = div()
+            .w_full()
+            .px_2()
+            .pb_2()
+            .border_b_1()
+            .border_color(cx.theme().border.opacity(0.6))
+            .child(
+                div()
+                    .w_full()
+                    .p_0p5()
+                    .rounded(cx.theme().radius)
+                    .bg(cx.theme().secondary)
+                    .h_flex()
+                    .items_center()
+                    .gap_0p5()
+                    .child(
+                        Button::new("doc-rail-tab-pages")
+                            .ghost()
+                            .xsmall()
+                            .flex_1()
+                            .selected(!self.doc_viewer_rail_outline)
+                            .label(pages_lbl)
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.doc_viewer_rail_outline = false;
+                                cx.notify();
+                            })),
+                    )
+                    .child(
+                        Button::new("doc-rail-tab-outline")
+                            .ghost()
+                            .xsmall()
+                            .flex_1()
+                            .selected(self.doc_viewer_rail_outline)
+                            .label(outline_lbl)
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.doc_viewer_rail_outline = true;
+                                cx.notify();
+                            })),
+                    ),
+            );
+
+        let rail_body = if self.doc_viewer_rail_outline {
+            motion::section_fade_in(
+                "doc-rail-outline",
+                self.render_doc_viewer_outline_list(cols, cx),
+            )
+        } else {
+            motion::section_fade_in(
+                "doc-rail-thumbs",
+                self.render_doc_viewer_thumbs_list(total_pages, cols, cx),
+            )
+        };
 
         div()
-            .w(px(116.0))
+            .w(px(RAIL_WIDTH))
             .h_full()
             .flex_shrink_0()
             .bg(cx.theme().sidebar)
             .border_r_1()
             .border_color(cx.theme().border)
-            .py_2()
-            .child(
-                uniform_list(
-                    "doc-viewer-thumb-rail",
-                    total_pages,
-                    cx.processor(move |this, range: std::ops::Range<usize>, _win, cx| {
-                        let active = this.doc_viewer_active_page;
-                        let cache_zoom = this.pdf_studio.zoom_pct;
-                        if range.clone().any(|idx| {
-                            !this.pdf_studio.page_cache.contains_key(&(idx, cache_zoom))
-                        }) {
-                            this.request_pdf_pages(range.clone(), cx);
-                        }
-                        let mut out = Vec::with_capacity(range.len());
-                        for idx in range {
-                            let is_active = idx == active;
-                            let cached =
-                                this.pdf_studio.page_cache.get(&(idx, cache_zoom)).cloned();
-                            let thumb_body = render_page_surface(cached, cx);
-                            out.push(
+            .pt_2()
+            .v_flex()
+            .child(rail_tabs)
+            .child(div().flex_1().min_h_0().w_full().child(rail_body))
+    }
+
+    fn render_doc_viewer_thumbs_list(
+        &self,
+        total_pages: usize,
+        cols: usize,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        if total_pages == 0 {
+            let mut skel = div().w_full().py_2().v_flex().items_center().gap_3();
+            for _ in 0..4 {
+                skel = skel.child(
+                    Skeleton::new()
+                        .secondary()
+                        .w(px(72.0))
+                        .h(px(96.0))
+                        .rounded(px(2.0)),
+                );
+            }
+            return skel.into_any_element();
+        }
+
+        let thumb_w = 72.0_f32;
+        let thumb_h = (thumb_w * self.page_aspect_ratio()).round();
+        let cols_safe = cols.max(1);
+
+        uniform_list(
+            "doc-viewer-thumb-rail",
+            total_pages,
+            cx.processor(move |this, range: std::ops::Range<usize>, _win, cx| {
+                let active = this.doc_viewer_active_page;
+                let cache_zoom = this.pdf_studio.zoom_pct;
+                if range
+                    .clone()
+                    .any(|idx| !this.pdf_studio.page_cache.contains_key(&(idx, cache_zoom)))
+                {
+                    this.request_pdf_pages(range.clone(), cx);
+                }
+                let mut out = Vec::with_capacity(range.len());
+                for idx in range {
+                    let is_active = idx == active;
+                    let cached = this.pdf_studio.page_cache.get(&(idx, cache_zoom)).cloned();
+                    let thumb_body = render_page_surface(cached, cx);
+                    out.push(
+                        div()
+                            .id(ElementId::Name(format!("doc-thumb-{idx}").into()))
+                            .w_full()
+                            .py_1p5()
+                            .v_flex()
+                            .items_center()
+                            .gap_1()
+                            .cursor_pointer()
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.doc_viewer_active_page = idx;
+                                this.doc_viewer_scroll
+                                    .scroll_to_item(idx / cols_safe, ScrollStrategy::Top);
+                                cx.notify();
+                            }))
+                            .child(
                                 div()
-                                    .id(ElementId::Name(format!("doc-thumb-{idx}").into()))
-                                    .w_full()
-                                    .py_1p5()
-                                    .v_flex()
-                                    .items_center()
-                                    .gap_1()
-                                    .cursor_pointer()
-                                    .on_click(cx.listener(move |this, _, _, cx| {
-                                        this.doc_viewer_active_page = idx;
-                                        this.doc_viewer_scroll
-                                            .scroll_to_item(idx / 2, ScrollStrategy::Top);
-                                        cx.notify();
-                                    }))
-                                    .child(
-                                        div()
-                                            .w(px(thumb_w))
-                                            .h(px(thumb_h))
-                                            .rounded(px(2.0))
-                                            .bg(rgb(0x00FF_FFFF))
-                                            .when(is_active, |el| {
-                                                el.border_2().border_color(cx.theme().primary)
-                                            })
-                                            .when(!is_active, |el| {
-                                                el.border_1().border_color(cx.theme().border)
-                                            })
-                                            .shadow_xs()
-                                            .overflow_hidden()
-                                            .child(thumb_body),
-                                    )
-                                    .child(
-                                        div()
-                                            .text_xs()
-                                            .when(is_active, |el| {
-                                                el.font_weight(FontWeight::SEMIBOLD)
-                                            })
-                                            .text_color(if is_active {
-                                                cx.theme().foreground
-                                            } else {
-                                                cx.theme().muted_foreground
-                                            })
-                                            .child(SharedString::from(format!("{}", idx + 1))),
-                                    ),
-                            );
-                        }
-                        out
-                    }),
-                )
-                .size_full(),
-            )
+                                    .w(px(thumb_w))
+                                    .h(px(thumb_h))
+                                    .rounded(px(2.0))
+                                    .bg(rgb(0x00FF_FFFF))
+                                    .when(is_active, |el| {
+                                        el.border_2().border_color(cx.theme().primary)
+                                    })
+                                    .when(!is_active, |el| {
+                                        el.border_1().border_color(cx.theme().border)
+                                    })
+                                    .shadow_xs()
+                                    .overflow_hidden()
+                                    .child(thumb_body),
+                            )
+                            .child(
+                                div()
+                                    .text_xs()
+                                    .when(is_active, |el| el.font_weight(FontWeight::SEMIBOLD))
+                                    .text_color(if is_active {
+                                        cx.theme().foreground
+                                    } else {
+                                        cx.theme().muted_foreground
+                                    })
+                                    .child(SharedString::from(format!("{}", idx + 1))),
+                            ),
+                    );
+                }
+                out
+            }),
+        )
+        .size_full()
+        .into_any_element()
+    }
+
+    fn render_doc_viewer_outline_list(
+        &self,
+        cols: usize,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        if self.pdf_studio.outline_items.is_empty() {
+            if self.pdf_studio.compiling {
+                let mut list = div().w_full().p_2().v_flex().gap_2();
+                for w in [120.0, 96.0, 108.0, 88.0, 114.0] {
+                    list = list.child(
+                        Skeleton::new()
+                            .secondary()
+                            .w(px(w))
+                            .h(px(12.0))
+                            .rounded(cx.theme().radius),
+                    );
+                }
+                return list.into_any_element();
+            }
+            return div()
+                .w_full()
+                .p_3()
+                .text_xs()
+                .text_color(cx.theme().muted_foreground)
+                .child(self.t(&LocalizedMessage::new(keys::IDE_VIEWER_OUTLINE_EMPTY)))
+                .into_any_element();
+        }
+
+        let cols_safe = cols.max(1);
+        let active_page_1 = self.doc_viewer_active_page.saturating_add(1);
+        let active_idx = self
+            .pdf_studio
+            .outline_items
+            .iter()
+            .rposition(|item| item.page_1 <= active_page_1);
+
+        let mut list = div()
+            .id("doc-viewer-outline-scroll")
+            .size_full()
+            .overflow_y_scrollbar()
+            .p_1p5()
+            .v_flex()
+            .gap_0p5();
+
+        for (ix, item) in self.pdf_studio.outline_items.iter().enumerate() {
+            let is_active = active_idx == Some(ix);
+            let indent = px(
+                f32::from(u8::try_from(item.level.saturating_sub(1).min(3)).unwrap_or(0)) * 10.0,
+            );
+            let target_page_0 = item.page_1.saturating_sub(1);
+            list = list.child(
+                ListItem::new(("doc-outline-item", ix))
+                    .rounded(cx.theme().radius)
+                    .px_1p5()
+                    .py_1()
+                    .selected(is_active)
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.doc_viewer_active_page = target_page_0;
+                        this.doc_viewer_scroll
+                            .scroll_to_item(target_page_0 / cols_safe, ScrollStrategy::Top);
+                        cx.notify();
+                    }))
+                    .child(
+                        div()
+                            .w_full()
+                            .pl(indent)
+                            .h_flex()
+                            .items_center()
+                            .justify_between()
+                            .gap_1p5()
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .text_xs()
+                                    .when(is_active, |el| el.font_weight(FontWeight::SEMIBOLD))
+                                    .text_color(if is_active {
+                                        cx.theme().foreground
+                                    } else {
+                                        cx.theme().muted_foreground
+                                    })
+                                    .truncate()
+                                    .child(SharedString::from(item.title.clone())),
+                            )
+                            .child(
+                                div()
+                                    .text_size(px(10.0))
+                                    .text_color(cx.theme().muted_foreground)
+                                    .child(SharedString::from(item.page_1.to_string())),
+                            ),
+                    ),
+            );
+        }
+
+        list.into_any_element()
     }
 
     fn render_doc_viewer_spread_canvas(
         &self,
         total_pages: usize,
+        cols: usize,
+        sheet_w: f32,
+        sheet_h: f32,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
-        let row_count = total_pages.div_ceil(2);
-        let aspect = self.page_aspect_ratio();
-        let zoom_factor = f32::from(self.doc_viewer_zoom_pct.clamp(40, 200)) / 100.0;
-        let sheet_w = (560.0_f32 * zoom_factor).round();
-        let sheet_h = (sheet_w * aspect).round();
+        let cols_safe = cols.max(1);
+        let row_count = total_pages.div_ceil(cols_safe);
 
         div()
             .flex_1()
@@ -329,50 +567,37 @@ impl FolioShell {
                         if let (Some(first_row), Some(last_row)) =
                             (range.clone().next(), range.clone().last())
                         {
-                            let p_start = (first_row * 2).min(total_pages);
-                            let p_end = ((last_row + 1) * 2).min(total_pages);
+                            let p_start = (first_row * cols_safe).min(total_pages);
+                            let p_end = ((last_row + 1) * cols_safe).min(total_pages);
                             if p_start < p_end {
                                 this.request_pdf_pages(p_start..p_end, cx);
                             }
                         }
                         let mut out = Vec::with_capacity(range.len());
                         for row_idx in range {
-                            let left_idx = row_idx * 2;
-                            let right_idx = left_idx + 1;
-
-                            let left_card = render_spread_sheet(
-                                this.pdf_studio.page_cache.get(&(left_idx, cache_zoom)).cloned(),
-                                left_idx,
-                                sheet_w,
-                                sheet_h,
-                                cx,
-                            );
-                            let right_card = (right_idx < total_pages).then(|| {
-                                render_spread_sheet(
-                                    this.pdf_studio
-                                        .page_cache
-                                        .get(&(right_idx, cache_zoom))
-                                        .cloned(),
-                                    right_idx,
+                            let start_idx = row_idx * cols_safe;
+                            let end_idx = (start_idx + cols_safe).min(total_pages);
+                            let mut row = div()
+                                .id(ElementId::Name(format!("doc-spread-row-{row_idx}").into()))
+                                .w_full()
+                                .px_6()
+                                .py_3()
+                                .h_flex()
+                                .items_start()
+                                .justify_center()
+                                .gap_6();
+                            for page_idx in start_idx..end_idx {
+                                let cached =
+                                    this.pdf_studio.page_cache.get(&(page_idx, cache_zoom)).cloned();
+                                row = row.child(render_spread_sheet(
+                                    cached,
+                                    page_idx,
                                     sheet_w,
                                     sheet_h,
                                     cx,
-                                )
-                            });
-
-                            out.push(
-                                div()
-                                    .id(ElementId::Name(format!("doc-spread-row-{row_idx}").into()))
-                                    .w_full()
-                                    .px_6()
-                                    .py_3()
-                                    .h_flex()
-                                    .items_start()
-                                    .justify_center()
-                                    .gap_6()
-                                    .child(left_card)
-                                    .children(right_card),
-                            );
+                                ));
+                            }
+                            out.push(row);
                         }
                         out
                     }),
@@ -409,17 +634,44 @@ fn render_page_surface(cached: Option<Arc<Image>>, cx: &gpui_kit::App) -> AnyEle
     if let Some(image) = cached {
         img(ImageSource::Image(image)).size_full().into_any_element()
     } else {
-        div()
-            .size_full()
-            .p_4()
-            .v_flex()
-            .gap_2()
-            .child(div().h(px(10.0)).w(px(90.0)).rounded(px(2.0)).bg(cx.theme().muted))
-            .child(div().h(px(6.0)).w_full().rounded(px(2.0)).bg(cx.theme().muted.opacity(0.6)))
-            .child(div().h(px(6.0)).w_full().rounded(px(2.0)).bg(cx.theme().muted.opacity(0.6)))
-            .child(div().h(px(6.0)).w(px(120.0)).rounded(px(2.0)).bg(cx.theme().muted.opacity(0.6)))
-            .into_any_element()
+        render_page_skeleton_surface(cx)
     }
+}
+
+fn render_page_skeleton_surface(cx: &gpui_kit::App) -> AnyElement {
+    div()
+        .size_full()
+        .p_5()
+        .v_flex()
+        .gap_2p5()
+        .child(
+            Skeleton::new()
+                .w(px(110.0))
+                .h(px(12.0))
+                .rounded(cx.theme().radius),
+        )
+        .child(
+            Skeleton::new()
+                .secondary()
+                .w_full()
+                .h(px(8.0))
+                .rounded(cx.theme().radius),
+        )
+        .child(
+            Skeleton::new()
+                .secondary()
+                .w_full()
+                .h(px(8.0))
+                .rounded(cx.theme().radius),
+        )
+        .child(
+            Skeleton::new()
+                .secondary()
+                .w(px(160.0))
+                .h(px(8.0))
+                .rounded(cx.theme().radius),
+        )
+        .into_any_element()
 }
 
 fn render_doc_viewer_error(err: String, cx: &gpui_kit::App) -> AnyElement {

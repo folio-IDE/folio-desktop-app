@@ -292,6 +292,8 @@ pub struct FolioShell {
     pub(crate) home_project_branches: Vec<BranchInfo>,
     pub(crate) home_whats_new_open: bool,
     pub(crate) home_history_expanded_ws: BTreeSet<PathBuf>,
+    pub(crate) home_project_thumbs: HashMap<PathBuf, Option<Arc<Image>>>,
+    pub(crate) home_project_thumb_loading: BTreeSet<PathBuf>,
     pub(crate) onboarding_open: bool,
     pub(crate) onboarding_splash: bool,
     pub(crate) onboarding_splash_progress: f32,

@@ -6,7 +6,8 @@ use gpui_kit::component::Icon;
 use gpui_kit::component::badge::Badge;
 use gpui_kit::component::list::ListItem;
 use gpui_kit::component::scroll::ScrollableElement as _;
-use gpui_kit::gpui::ClickEvent;
+use gpui_kit::component::skeleton::Skeleton;
+use gpui_kit::gpui::{AnyElement, ClickEvent, Image, ImageFormat, ObjectFit, img};
 
 impl FolioShell {
     pub(super) fn render_home_projects(&self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -73,6 +74,58 @@ impl FolioShell {
             .child(list)
     }
 
+    pub(crate) fn ensure_latest_project_thumbnail(&mut self, cx: &mut Context<Self>) {
+        let target = self
+            .home_selected_project
+            .clone()
+            .or_else(|| self.config.general.recent_workspaces.first().cloned());
+        if let Some(ws_path) = target {
+            self.ensure_home_project_thumbnail(&ws_path, cx);
+        }
+    }
+
+    pub(crate) fn ensure_home_project_thumbnail(
+        &mut self,
+        ws_path: &std::path::Path,
+        cx: &mut Context<Self>,
+    ) {
+        if self.home_project_thumbs.contains_key(ws_path)
+            || self.home_project_thumb_loading.contains(ws_path)
+        {
+            return;
+        }
+        let Some(entry) = resolve_project_typst_entry(ws_path) else {
+            self.home_project_thumbs.insert(ws_path.to_path_buf(), None);
+            return;
+        };
+        let typst_bin = self
+            .active_engine_binaries
+            .get("typst")
+            .and_then(|rw| rw.read().ok().and_then(|g| g.clone()))
+            .unwrap_or_else(|| PathBuf::from("typst"));
+        let ws_owned = ws_path.to_path_buf();
+        self.home_project_thumb_loading.insert(ws_owned.clone());
+
+        cx.spawn(async move |this, cx| {
+            let ws_bg = ws_owned.clone();
+            let result = std::thread::spawn(move || {
+                render_first_page_png(&typst_bin, &ws_bg, &entry)
+            })
+            .join()
+            .ok()
+            .flatten();
+
+            let _ = this.update(cx, |shell, cx| {
+                shell.home_project_thumb_loading.remove(&ws_owned);
+                shell
+                    .home_project_thumbs
+                    .insert(ws_owned, result.map(Arc::new));
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
     fn render_home_project_card(
         &self,
         ix: usize,
@@ -87,15 +140,15 @@ impl FolioShell {
             "Idle"
         };
 
-        div()
-            .w_full()
-            .rounded(cx.theme().radius_lg)
-            .border_1()
-            .border_color(cx.theme().border)
-            .bg(cx.theme().popover)
-            .overflow_hidden()
+        let show_thumb = ix == 0 || is_selected;
+        let thumb_el = show_thumb
+            .then(|| self.render_project_thumb_box(path, cx))
+            .flatten();
+
+        let body_col = div()
+            .flex_1()
+            .min_w_0()
             .v_flex()
-            .child(header)
             .child(
                 div()
                     .px_3()
@@ -105,7 +158,73 @@ impl FolioShell {
                     .text_color(cx.theme().muted_foreground)
                     .child(status_label),
             )
-            .child(self.render_home_project_card_rows(ix, path, cx))
+            .child(self.render_home_project_card_rows(ix, path, cx));
+
+        let content = match thumb_el {
+            Some(thumb) => div()
+                .w_full()
+                .h_flex()
+                .items_start()
+                .gap_3()
+                .p_3()
+                .child(thumb)
+                .child(body_col)
+                .into_any_element(),
+            None => body_col.into_any_element(),
+        };
+
+        div()
+            .w_full()
+            .rounded(cx.theme().radius_lg)
+            .border_1()
+            .border_color(cx.theme().border)
+            .bg(cx.theme().popover)
+            .overflow_hidden()
+            .v_flex()
+            .child(header)
+            .child(content)
+    }
+
+    fn render_project_thumb_box(
+        &self,
+        path: &std::path::Path,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        if self.home_project_thumb_loading.contains(path) {
+            return Some(
+                Skeleton::new()
+                    .w(px(124.0))
+                    .h(px(175.0))
+                    .rounded(cx.theme().radius)
+                    .into_any_element(),
+            );
+        }
+        let thumb = self.home_project_thumbs.get(path)?.as_ref()?;
+        let path_open = path.to_path_buf();
+        Some(
+            div()
+                .id("home-project-latest-thumb")
+                .w(px(124.0))
+                .h(px(175.0))
+                .flex_shrink_0()
+                .rounded(cx.theme().radius)
+                .border_1()
+                .border_color(cx.theme().border)
+                .bg(gpui_kit::gpui::white())
+                .overflow_hidden()
+                .shadow_sm()
+                .cursor_pointer()
+                .on_click(cx.listener(move |this, _, win, cx| {
+                    this.select_home_project(Some(path_open.clone()), cx);
+                    this.open_home_project_in_editor(win, cx);
+                }))
+                .child(
+                    img(Arc::clone(thumb))
+                        .size_full()
+                        .object_fit(ObjectFit::Contain),
+                )
+                .into_any_element(),
+        )
     }
 
     fn render_home_project_card_header(
@@ -452,4 +571,46 @@ fn render_section_row(
                 ),
         )
         .child(Icon::new(if checked { IconName::Check } else { IconName::ChevronRight }).small())
+}
+
+fn resolve_project_typst_entry(ws_root: &std::path::Path) -> Option<PathBuf> {
+    for rel in ["typst/main.typ", "main.typ"] {
+        let candidate = ws_root.join(rel);
+        if candidate.is_file() {
+            return Some(candidate);
+        }
+    }
+    None
+}
+
+fn render_first_page_png(
+    typst_bin: &std::path::Path,
+    ws_root: &std::path::Path,
+    entry: &std::path::Path,
+) -> Option<Image> {
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_nanos());
+    let out_path = std::env::temp_dir().join(format!("folio-thumb-{stamp}.png"));
+    let output = std::process::Command::new(typst_bin)
+        .arg("compile")
+        .arg("--root")
+        .arg(ws_root)
+        .arg("--pages")
+        .arg("1")
+        .arg("--format")
+        .arg("png")
+        .arg("--ppi")
+        .arg("144")
+        .arg(entry)
+        .arg(&out_path)
+        .output()
+        .ok()?;
+    if !output.status.success() {
+        let _ = std::fs::remove_file(&out_path);
+        return None;
+    }
+    let bytes = std::fs::read(&out_path).ok()?;
+    let _ = std::fs::remove_file(&out_path);
+    Some(Image::from_bytes(ImageFormat::Png, bytes))
 }

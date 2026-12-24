@@ -472,6 +472,9 @@ impl FolioShell {
                 this.home_section = target;
                 this.home_agent_picker_open = false;
                 this.agent_panel.model_picker_open = false;
+                if target == HomeSection::Projects {
+                    this.ensure_latest_project_thumbnail(cx);
+                }
                 cx.notify();
             }))
             .child(

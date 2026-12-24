@@ -298,6 +298,8 @@ impl FolioShell {
             home_project_branches: Vec::new(),
             home_whats_new_open: false,
             home_history_expanded_ws: BTreeSet::new(),
+            home_project_thumbs: HashMap::new(),
+            home_project_thumb_loading: BTreeSet::new(),
             onboarding_open: !config.general.onboarding_completed,
             onboarding_splash: !config.general.onboarding_completed,
             onboarding_splash_progress: 0.0,

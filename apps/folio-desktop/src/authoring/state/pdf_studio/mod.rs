@@ -84,6 +84,7 @@ impl FolioShell {
         let mut config =
             Self::bundle_config_from_manifest(ws, &manifest, style_template.as_deref());
         config.include_toc = include_toc;
+        config.style_template = style_template;
         self.pdf_studio.config = config;
         true
     }
@@ -294,6 +295,7 @@ impl FolioShell {
             pandoc_bin: None,
             typst_bin: None,
             workspace_root: Some(ws.root().to_path_buf()),
+            style_template: style_template.map(Path::to_path_buf),
         };
         if let Some(style_rel) = style_template {
             let style_id = DocumentId::from_path(style_rel);

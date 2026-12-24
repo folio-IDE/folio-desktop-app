@@ -50,7 +50,9 @@ fn compose_bundle_items_checked(
     resolver: Option<&dyn WorkspaceFileResolver>,
 ) -> Result<String, CoreError> {
     let mut out = String::new();
-    emit_bundle_preamble(&mut out, config);
+    if !emit_style_template_preamble(&mut out, config) {
+        emit_bundle_preamble(&mut out, config);
+    }
 
     let has_explicit_toc = items.iter().any(|item| match item {
         BundleItem::TableOfContents => true,
@@ -158,6 +160,44 @@ pub fn pandoc_markdown_to_typst(
 
     let typst = String::from_utf8_lossy(&output.stdout);
     Ok(rebase_typst_paths(&typst, doc_dir, resolver))
+}
+
+fn emit_style_template_preamble(out: &mut String, config: &PdfBundleConfig) -> bool {
+    let style_rel = config.style_template.clone().or_else(|| {
+        config
+            .workspace_root
+            .as_deref()
+            .and_then(|root| super::style::discover_style_template(root, None))
+    });
+    let Some(style_rel) = style_rel else {
+        return false;
+    };
+    let style_src = config
+        .workspace_root
+        .as_deref()
+        .and_then(|root| std::fs::read_to_string(root.join(&style_rel)).ok());
+    let Some(style_src) = style_src else {
+        return false;
+    };
+    if style_src.trim().is_empty() {
+        return false;
+    }
+
+    let style_posix = style_rel
+        .to_string_lossy()
+        .replace('\\', "/")
+        .trim_start_matches('/')
+        .to_owned();
+    if style_src.contains("let project(") {
+        let _ = writeln!(
+            out,
+            "#import \"/{style_posix}\": project\n#show: project.with()\n"
+        );
+    } else {
+        out.push_str(&style_src);
+        out.push_str("\n\n");
+    }
+    true
 }
 
 fn emit_bundle_preamble(out: &mut String, config: &PdfBundleConfig) {

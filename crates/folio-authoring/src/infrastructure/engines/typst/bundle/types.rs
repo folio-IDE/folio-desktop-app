@@ -186,6 +186,8 @@ pub struct PdfBundleConfig {
     pub typst_bin: Option<PathBuf>,
     /// Optional workspace root passed to `typst compile --root` during native PNG rendering.
     pub workspace_root: Option<PathBuf>,
+    /// Optional workspace-relative path to the active `style.typ` template.
+    pub style_template: Option<PathBuf>,
 }
 
 impl Default for PdfBundleConfig {
@@ -209,6 +211,7 @@ impl Default for PdfBundleConfig {
             pandoc_bin: None,
             typst_bin: None,
             workspace_root: None,
+            style_template: None,
         }
     }
 }

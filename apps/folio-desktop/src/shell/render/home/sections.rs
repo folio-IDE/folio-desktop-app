@@ -94,10 +94,6 @@ impl FolioShell {
         {
             return;
         }
-        let Some(entry) = resolve_project_typst_entry(ws_path) else {
-            self.home_project_thumbs.insert(ws_path.to_path_buf(), None);
-            return;
-        };
         let typst_bin = self
             .active_engine_binaries
             .get("typst")
@@ -108,12 +104,10 @@ impl FolioShell {
 
         cx.spawn(async move |this, cx| {
             let ws_bg = ws_owned.clone();
-            let result = std::thread::spawn(move || {
-                render_first_page_png(&typst_bin, &ws_bg, &entry)
-            })
-            .join()
-            .ok()
-            .flatten();
+            let result = std::thread::spawn(move || render_project_thumbnail(&typst_bin, &ws_bg))
+                .join()
+                .ok()
+                .flatten();
 
             let _ = this.update(cx, |shell, cx| {
                 shell.home_project_thumb_loading.remove(&ws_owned);
@@ -573,6 +567,69 @@ fn render_section_row(
         .child(Icon::new(if checked { IconName::Check } else { IconName::ChevronRight }).small())
 }
 
+fn render_project_thumbnail(
+    typst_bin: &std::path::Path,
+    ws_root: &std::path::Path,
+) -> Option<Image> {
+    if let Some(pdf_path) = find_dist_pdf(ws_root)
+        && let Some(img) = rasterize_pdf_first_page(&pdf_path)
+    {
+        return Some(img);
+    }
+    if let Some(entry) = resolve_project_typst_entry(ws_root)
+        && let Some(img) = render_first_page_png(typst_bin, ws_root, &entry)
+    {
+        return Some(img);
+    }
+    if let Some(md_entry) = resolve_project_markdown_entry(ws_root) {
+        return render_markdown_first_page_png(typst_bin, ws_root, &md_entry);
+    }
+    None
+}
+
+fn find_dist_pdf(ws_root: &std::path::Path) -> Option<PathBuf> {
+    let dist = ws_root.join("dist");
+    let entries = std::fs::read_dir(dist).ok()?;
+    for entry in entries.flatten() {
+        let p = entry.path();
+        if p.extension()
+            .and_then(|e| e.to_str())
+            .is_some_and(|e| e.eq_ignore_ascii_case("pdf"))
+        {
+            return Some(p);
+        }
+    }
+    None
+}
+
+fn rasterize_pdf_first_page(pdf_path: &std::path::Path) -> Option<Image> {
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_nanos());
+    let prefix = std::env::temp_dir().join(format!("folio-pdf-thumb-{stamp}"));
+    let out_png = prefix.with_extension("png");
+    let output = std::process::Command::new("pdftoppm")
+        .arg("-png")
+        .arg("-f")
+        .arg("1")
+        .arg("-l")
+        .arg("1")
+        .arg("-r")
+        .arg("120")
+        .arg("-singlefile")
+        .arg(pdf_path)
+        .arg(&prefix)
+        .output()
+        .ok()?;
+    if !output.status.success() {
+        let _ = std::fs::remove_file(&out_png);
+        return None;
+    }
+    let bytes = std::fs::read(&out_png).ok()?;
+    let _ = std::fs::remove_file(&out_png);
+    Some(Image::from_bytes(ImageFormat::Png, bytes))
+}
+
 fn resolve_project_typst_entry(ws_root: &std::path::Path) -> Option<PathBuf> {
     for rel in ["typst/main.typ", "main.typ"] {
         let candidate = ws_root.join(rel);
@@ -581,6 +638,52 @@ fn resolve_project_typst_entry(ws_root: &std::path::Path) -> Option<PathBuf> {
         }
     }
     None
+}
+
+fn resolve_project_markdown_entry(ws_root: &std::path::Path) -> Option<PathBuf> {
+    let index = ws_root.join("content/index.md");
+    if index.is_file() {
+        return Some(index);
+    }
+    let content_dir = ws_root.join("content");
+    let mut mds: Vec<PathBuf> = std::fs::read_dir(content_dir)
+        .ok()?
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| {
+            p.extension()
+                .and_then(|e| e.to_str())
+                .is_some_and(|e| e.eq_ignore_ascii_case("md"))
+        })
+        .collect();
+    mds.sort();
+    mds.into_iter().next()
+}
+
+fn render_markdown_first_page_png(
+    typst_bin: &std::path::Path,
+    ws_root: &std::path::Path,
+    md_path: &std::path::Path,
+) -> Option<Image> {
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_nanos());
+    let tmp_typ = std::env::temp_dir().join(format!("folio-md-thumb-{stamp}.typ"));
+    let pandoc = std::process::Command::new("pandoc")
+        .arg(md_path)
+        .arg("--from=markdown")
+        .arg("--to=typst")
+        .arg("-o")
+        .arg(&tmp_typ)
+        .output()
+        .ok()?;
+    if !pandoc.status.success() {
+        let _ = std::fs::remove_file(&tmp_typ);
+        return None;
+    }
+    let img = render_first_page_png(typst_bin, ws_root, &tmp_typ);
+    let _ = std::fs::remove_file(&tmp_typ);
+    img
 }
 
 fn render_first_page_png(

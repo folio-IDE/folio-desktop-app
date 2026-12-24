@@ -75,6 +75,7 @@ impl FolioShell {
         shell.refresh_external_agents(cx);
         Self::refresh_remote_skills_catalog(cx);
         shell.bootstrap_required_toolchains(cx);
+        shell.ensure_latest_project_thumbnail(cx);
         if shell.onboarding_splash {
             Self::start_onboarding_splash_timer(cx);
         }

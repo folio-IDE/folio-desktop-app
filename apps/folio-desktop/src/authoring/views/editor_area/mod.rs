@@ -38,10 +38,7 @@ impl FolioShell {
             );
         }
         if self.assets_catalog_open {
-            return crate::shell::render::home::motion::section_fade_in(
-                "ide-view-assets",
-                self.render_assets_catalog(window, cx),
-            );
+            return self.render_assets_catalog(window, cx);
         }
         if self.doc_viewer_open {
             return self.render_document_viewer(window, cx);

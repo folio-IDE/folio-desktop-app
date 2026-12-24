@@ -10,7 +10,6 @@ use gpui_kit::assets::IconName as LucideIcon;
 use gpui_kit::base::StyledExt as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::Input;
-use gpui_kit::component::skeleton::Skeleton;
 use gpui_kit::component::tab::{Tab, TabBar};
 use gpui_kit::component::tag::Tag;
 use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _};
@@ -23,10 +22,10 @@ use gpui_kit::gpui::{
 
 use crate::shell::FolioShell;
 
-const MAX_ASSET_THUMBS: usize = 48;
-const MAX_CONCURRENT_THUMB_DECODES: usize = 4;
-const THUMB_MAX_W: u32 = 320;
-const THUMB_MAX_H: u32 = 220;
+const MAX_ASSET_THUMBS: usize = 96;
+const MAX_CONCURRENT_THUMB_DECODES: usize = 6;
+const THUMB_MAX_W: u32 = 240;
+const THUMB_MAX_H: u32 = 160;
 const CARD_WIDTH: f32 = 210.0;
 const CARD_GAP: f32 = 16.0;
 
@@ -124,12 +123,17 @@ fn decode_downscaled_thumbnail(path: &Path) -> Option<Vec<u8>> {
     let reader = image::ImageReader::open(path).ok()?.with_guessed_format().ok()?;
     let decoded = reader.decode().ok()?;
     let thumb = if decoded.width() > THUMB_MAX_W || decoded.height() > THUMB_MAX_H {
-        decoded.thumbnail(THUMB_MAX_W, THUMB_MAX_H)
+        decoded.resize(THUMB_MAX_W, THUMB_MAX_H, image::imageops::FilterType::Triangle)
     } else {
         decoded
     };
     let mut out = Cursor::new(Vec::new());
-    thumb.write_to(&mut out, image::ImageFormat::Png).ok()?;
+    let encoder = image::codecs::png::PngEncoder::new_with_quality(
+        &mut out,
+        image::codecs::png::CompressionType::Fast,
+        image::codecs::png::FilterType::NoFilter,
+    );
+    thumb.write_with_encoder(encoder).ok()?;
     Some(out.into_inner())
 }
 
@@ -199,6 +203,9 @@ impl FolioShell {
                     .await;
                 let _ = this.update(cx, |shell, cx| {
                     shell.assets_thumb_loading.remove(&path_key);
+                    if !shell.assets_catalog_open {
+                        return;
+                    }
                     if let Some(png) = png_opt {
                         let image = Arc::new(Image::from_bytes(ImageFormat::Png, png));
                         shell.cache_asset_thumb(path_key, image);
@@ -281,8 +288,8 @@ impl FolioShell {
                             if let (Some(first_row), Some(last_row)) =
                                 (range.clone().next(), range.clone().last())
                             {
-                                let start_ix = first_row * cols;
-                                let end_ix = ((last_row + 1) * cols).min(items_arc.len());
+                                let start_ix = first_row.saturating_sub(1) * cols;
+                                let end_ix = ((last_row + 3) * cols).min(items_arc.len());
                                 for item in &items_arc[start_ix..end_ix] {
                                     if !item.is_vector {
                                         needed_thumbs.push(item.abs_path.clone());
@@ -449,11 +456,19 @@ impl FolioShell {
                 .text_color(cx.theme().muted_foreground)
                 .into_any_element()
         } else {
-            Skeleton::new()
-                .secondary()
-                .w(px(160.0))
-                .h(px(96.0))
+            div()
+                .w(px(140.0))
+                .h(px(88.0))
                 .rounded(cx.theme().radius)
+                .bg(cx.theme().skeleton.opacity(0.45))
+                .flex()
+                .items_center()
+                .justify_center()
+                .child(
+                    Icon::new(LucideIcon::Image)
+                        .small()
+                        .text_color(cx.theme().muted_foreground.opacity(0.6)),
+                )
                 .into_any_element()
         };
 

@@ -15,7 +15,11 @@ use gpui_kit::component::list::ListItem;
 use gpui_kit::gpui::{AnyElement, MouseButton, deferred};
 
 impl FolioShell {
-    pub(super) fn render_home_compose(&self, cx: &mut Context<Self>) -> impl IntoElement {
+    pub(super) fn render_home_compose(
+        &self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
         let hero_title = self.t(&LocalizedMessage::new(keys::HOME_HERO_TITLE));
         let hero_subtitle = self.t(&LocalizedMessage::new(keys::HOME_HERO_SUBTITLE));
         let typst_note = self.t(&LocalizedMessage::new(keys::HOME_TYPST_INCLUDED));
@@ -28,12 +32,16 @@ impl FolioShell {
             .items_center()
             .justify_center()
             .gap_3()
-            .child(
+            .child(super::motion::breathing_pulse(
+                "home-hero-folio-glow",
+                0.28,
+                0.55,
+                2600,
                 gpui_kit::svg()
                     .path("icons/folio/folio.svg")
                     .size(px(52.0))
-                    .text_color(cx.theme().muted_foreground.opacity(0.32)),
-            )
+                    .text_color(cx.theme().muted_foreground),
+            ))
             .child(
                 div()
                     .v_flex()
@@ -61,7 +69,7 @@ impl FolioShell {
             .v_flex()
             .items_center()
             .gap_2()
-            .child(self.render_home_agent_and_composer(cx))
+            .child(self.render_home_agent_and_composer(window, cx))
             .child(
                 div()
                     .h_flex()
@@ -138,7 +146,11 @@ impl FolioShell {
             .child(feed)
     }
 
-    fn render_home_agent_and_composer(&self, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render_home_agent_and_composer(
+        &self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
         let active_thread = self.agent_panel.current_thread();
         let active_kind = active_thread.map_or(ThreadKind::FolioAgent, |t| t.kind.clone());
         let active_provider = AgentProviderKind::from_id(&self.config.agent.provider);
@@ -203,9 +215,9 @@ impl FolioShell {
             .h_flex()
             .items_center()
             .gap_1p5()
-            .child(self.render_home_agent_selector(&active_kind, cx))
-            .child(self.render_home_project_selector(cx))
-            .child(self.render_home_branch_selector(cx));
+            .child(self.render_home_agent_selector(&active_kind, window, cx))
+            .child(self.render_home_project_selector(window, cx))
+            .child(self.render_home_branch_selector(window, cx));
 
         div()
             .w_full()
@@ -220,6 +232,7 @@ impl FolioShell {
     fn render_home_agent_selector(
         &self,
         active_kind: &ThreadKind,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
         let active_label: SharedString = match active_kind {
@@ -233,14 +246,21 @@ impl FolioShell {
         let active_icon = render_agent_kind_icon(active_kind, 15.0, cx);
         let options = self.collect_available_agent_options();
 
-        let popover = self.home_agent_picker_open.then(|| {
+        let popover = super::motion::presence_progress(
+            "home-agent-picker-presence",
+            self.home_agent_picker_open,
+            window,
+            cx,
+        )
+        .map(|progress| {
             deferred(
                 div()
                     .id("home-agent-picker-popover")
                     .absolute()
                     .bottom_full()
                     .left_0()
-                    .mb_1()
+                    .mb(px(4.0 + (1.0 - progress) * 4.0))
+                    .opacity(progress)
                     .min_w(px(240.0))
                     .max_w(px(420.0))
                     .rounded(cx.theme().radius_lg)
@@ -302,7 +322,11 @@ impl FolioShell {
             .children(popover)
     }
 
-    fn render_home_project_selector(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+    fn render_home_project_selector(
+        &self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
         let project_label: SharedString = self
             .home_selected_project
             .as_ref()
@@ -313,7 +337,7 @@ impl FolioShell {
             )
             .into();
 
-        let popover = self.render_home_project_popover(cx);
+        let popover = self.render_home_project_popover(window, cx);
 
         div()
             .relative()
@@ -336,18 +360,29 @@ impl FolioShell {
             .children(popover)
     }
 
-    fn render_home_project_popover(&self, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
+    fn render_home_project_popover(
+        &self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<impl IntoElement + use<>> {
         let recents = self.config.general.recent_workspaces.clone();
         let active_proj = self.home_selected_project.clone();
 
-        self.home_project_picker_open.then(|| {
+        super::motion::presence_progress(
+            "home-project-picker-presence",
+            self.home_project_picker_open,
+            window,
+            cx,
+        )
+        .map(|progress| {
             deferred(
                 div()
                     .id("home-project-picker-popover")
                     .absolute()
                     .bottom_full()
                     .left_0()
-                    .mb_1()
+                    .mb(px(4.0 + (1.0 - progress) * 4.0))
+                    .opacity(progress)
                     .min_w(px(260.0))
                     .max_w(px(440.0))
                     .rounded(cx.theme().radius_lg)
@@ -421,7 +456,11 @@ impl FolioShell {
         })
     }
 
-    fn render_home_branch_selector(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+    fn render_home_branch_selector(
+        &self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
         let project_name: SharedString = self
             .home_selected_project
             .as_ref()
@@ -441,7 +480,7 @@ impl FolioShell {
         } else {
             "No branch".to_owned()
         };
-        let popover = self.render_home_branch_popover(has_branches, project_name, cx);
+        let popover = self.render_home_branch_popover(has_branches, project_name, window, cx);
 
         div()
             .relative()
@@ -473,9 +512,16 @@ impl FolioShell {
         &self,
         has_branches: bool,
         project_name: SharedString,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<impl IntoElement + use<>> {
-        (self.home_branch_picker_open && has_branches).then(|| {
+        super::motion::presence_progress(
+            "home-branch-picker-presence",
+            self.home_branch_picker_open && has_branches,
+            window,
+            cx,
+        )
+        .map(|progress| {
             let branches = self.home_project_branches.clone();
             deferred(
                 div()
@@ -483,7 +529,8 @@ impl FolioShell {
                     .absolute()
                     .bottom_full()
                     .left_0()
-                    .mb_1()
+                    .mb(px(4.0 + (1.0 - progress) * 4.0))
+                    .opacity(progress)
                     .min_w(px(240.0))
                     .max_w(px(420.0))
                     .rounded(cx.theme().radius_lg)

@@ -11,6 +11,7 @@ use gpui_kit::gpui::ClickEvent;
 impl FolioShell {
     pub(super) fn render_home_sidebar(
         &self,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
         let nav_projects = self.t(&LocalizedMessage::new(keys::HOME_NAV_PROJECTS));
@@ -73,7 +74,7 @@ impl FolioShell {
                 cx,
             ));
 
-        let chat_history = self.render_home_chat_history(cx);
+        let chat_history = self.render_home_chat_history(window, cx);
         let footer = self.render_home_sidebar_footer(cx);
 
         div()
@@ -91,7 +92,11 @@ impl FolioShell {
             .child(footer)
     }
 
-    fn render_home_chat_history(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+    fn render_home_chat_history(
+        &self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
         const INITIAL_VISIBLE: usize = 5;
         let active_ws = self
             .home_selected_project
@@ -154,6 +159,7 @@ impl FolioShell {
                 &threads,
                 active_thread_id.as_deref(),
                 INITIAL_VISIBLE,
+                window,
                 cx,
             ));
         }
@@ -212,6 +218,7 @@ impl FolioShell {
             )
     }
 
+    #[expect(clippy::too_many_arguments)]
     fn render_home_history_group(
         &self,
         ws_idx: usize,
@@ -219,6 +226,7 @@ impl FolioShell {
         threads: &[&folio_agent::infrastructure::threads::PersistedThread],
         active_thread_id: Option<&str>,
         initial_visible: usize,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
         let ws_name: SharedString = if ws_path.as_os_str().is_empty() {
@@ -232,12 +240,8 @@ impl FolioShell {
         .into();
         let expanded = self.home_history_expanded_ws.contains(ws_path);
         let total_threads = threads.len();
-        let visible_count = if expanded {
-            total_threads
-        } else {
-            initial_visible.min(total_threads)
-        };
-        let hidden_count = total_threads.saturating_sub(visible_count);
+        let base_count = initial_visible.min(total_threads);
+        let hidden_count = total_threads.saturating_sub(base_count);
         let ws_for_toggle = ws_path.to_path_buf();
 
         let mut group_el = div().w_full().v_flex().gap_0p5().child(
@@ -261,7 +265,7 @@ impl FolioShell {
                 ),
         );
 
-        for (t_idx, thread) in threads.iter().take(visible_count).enumerate() {
+        for (t_idx, thread) in threads.iter().take(base_count).enumerate() {
             let is_active = active_thread_id == Some(thread.id.as_str());
             group_el = group_el.child(Self::render_home_history_thread_row(
                 ws_idx * 1000 + t_idx,
@@ -270,6 +274,32 @@ impl FolioShell {
                 is_active,
                 cx,
             ));
+        }
+
+        if hidden_count > 0 {
+            let extra_rows: Vec<_> = threads
+                .iter()
+                .enumerate()
+                .skip(base_count)
+                .map(|(t_idx, thread)| {
+                    let is_active = active_thread_id == Some(thread.id.as_str());
+                    Self::render_home_history_thread_row(
+                        ws_idx * 1000 + t_idx,
+                        thread,
+                        ws_path,
+                        is_active,
+                        cx,
+                    )
+                })
+                .collect();
+            let extra_reveal = super::motion::reveal_presence(
+                ("home-history-extra", ws_idx),
+                expanded,
+                move |_| div().w_full().v_flex().gap_0p5().children(extra_rows).into_any_element(),
+                window,
+                cx,
+            );
+            group_el = group_el.children(extra_reveal);
         }
 
         if total_threads > initial_visible {
@@ -489,18 +519,26 @@ impl FolioShell {
 
     pub(super) fn render_home_whats_new_overlay(
         &self,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<impl IntoElement> {
+        let progress = super::motion::presence_progress(
+            "home-whats-new-presence",
+            self.home_whats_new_open,
+            window,
+            cx,
+        )?;
         let heading = format!(
             "{} · v{}",
             self.t(&LocalizedMessage::new(keys::HOME_NAV_WHATS_NEW)),
             env!("CARGO_PKG_VERSION")
         );
-        self.home_whats_new_open.then(|| {
+        Some(
             div()
                 .id("home-whats-new-overlay")
                 .absolute()
                 .inset_0()
+                .opacity(progress)
                 .bg(cx.theme().background.opacity(0.72))
                 .flex()
                 .items_center()
@@ -515,6 +553,7 @@ impl FolioShell {
                         .id("home-whats-new-card")
                         .w(px(460.0))
                         .max_w_full()
+                        .mt(px((1.0 - progress) * 8.0))
                         .v_flex()
                         .gap_3()
                         .p_5()
@@ -553,7 +592,7 @@ impl FolioShell {
                                 .text_color(cx.theme().muted_foreground)
                                 .child("Agent-first start screen, Typst + Pandoc workflow, Style Packs, Fontsource directory, and full Linux/macOS/Windows support."),
                         ),
-                )
-        })
+                ),
+        )
     }
 }

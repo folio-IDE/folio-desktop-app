@@ -406,7 +406,8 @@ pub(super) fn render_work_group(
     on_open_diff: &Rc<AgentDiffCb>,
     on_toggle_expand: &Rc<AgentArgCb<usize>>,
     on_copy: &Rc<AgentArgCb<String>>,
-    cx: &App,
+    window: &mut gpui_kit::gpui::Window,
+    cx: &mut App,
 ) -> gpui_kit::AnyElement {
     let active_tool = entries.iter().rev().find_map(|e| match e {
         AgentChatEntry::ToolCall { name, ok: None, .. } => Some(name.as_str()),
@@ -462,29 +463,36 @@ pub(super) fn render_work_group(
         .gap_1p5()
         .child(header);
 
-    if expanded {
-        let mut inner = div()
-            .w_full()
-            .pl_3()
-            .border_l_1()
-            .border_color(cx.theme().border)
-            .v_flex()
-            .gap_1p5();
-        for (offset, entry) in entries.iter().enumerate() {
-            let entry_idx = group_start + offset;
-            inner = inner.child(render_chat_entry(
-                entry_idx,
-                entry,
-                "",
-                None,
-                on_open_diff,
-                on_toggle_expand,
-                on_copy,
-                cx,
-            ));
-        }
-        container = container.child(inner);
-    }
+    let revealed = crate::shell::render::home::motion::reveal_presence(
+        ("agent-work-group-reveal", group_start),
+        expanded,
+        |cx| {
+            let mut inner = div()
+                .w_full()
+                .pl_3()
+                .border_l_1()
+                .border_color(cx.theme().border)
+                .v_flex()
+                .gap_1p5();
+            for (offset, entry) in entries.iter().enumerate() {
+                let entry_idx = group_start + offset;
+                inner = inner.child(render_chat_entry(
+                    entry_idx,
+                    entry,
+                    "",
+                    None,
+                    on_open_diff,
+                    on_toggle_expand,
+                    on_copy,
+                    cx,
+                ));
+            }
+            inner.into_any_element()
+        },
+        window,
+        cx,
+    );
+    container = container.children(revealed);
 
     container.into_any_element()
 }

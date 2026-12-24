@@ -1,4 +1,5 @@
 mod compose;
+pub(crate) mod motion;
 mod sections;
 mod sidebar;
 pub(crate) mod snapshots;
@@ -177,23 +178,31 @@ impl FolioShell {
 
     pub(crate) fn render_home_view(
         &mut self,
-        window: &Window,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         if self.home_section == HomeSection::Compose {
             self.sync_agent_scroller(cx);
         }
-        let sidebar = self.render_home_sidebar(cx);
+        let sidebar = self.render_home_sidebar(window, cx);
         let window_controls_bar = self.render_home_window_bar(window, cx);
 
         let is_compose = self.home_section == HomeSection::Compose;
-        let body = match self.home_section {
-            HomeSection::Compose => self.render_home_compose(cx).into_any_element(),
+        let raw_body = match self.home_section {
+            HomeSection::Compose => self.render_home_compose(window, cx).into_any_element(),
             HomeSection::Projects => self.render_home_projects(cx).into_any_element(),
             HomeSection::NewProject => self.render_home_new_project(cx).into_any_element(),
             HomeSection::Styles => self.render_home_styles(cx).into_any_element(),
             HomeSection::Agents => self.render_home_agents(cx).into_any_element(),
         };
+        let section_id = match self.home_section {
+            HomeSection::Compose => "home-sec-compose",
+            HomeSection::Projects => "home-sec-projects",
+            HomeSection::NewProject => "home-sec-new-project",
+            HomeSection::Styles => "home-sec-styles",
+            HomeSection::Agents => "home-sec-agents",
+        };
+        let body = motion::section_fade_in(section_id, raw_body);
 
         div()
             .size_full()
@@ -259,7 +268,7 @@ impl FolioShell {
                                 .child(body)
                                 .into_any_element()
                         })
-                        .children(self.render_home_whats_new_overlay(cx)),
+                        .children(self.render_home_whats_new_overlay(window, cx)),
                 ),
             )
     }

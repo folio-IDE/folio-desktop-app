@@ -225,11 +225,18 @@ pub(super) fn render_chat_entry(
                     .text_color(cx.theme().muted_foreground),
                 );
 
-            let body = div()
+            div()
                 .id(ElementId::Name(format!("agent-msg-{idx}").into()))
                 .w_full()
                 .v_flex()
                 .gap_1p5()
+                .px_2p5()
+                .py_1p5()
+                .rounded(cx.theme().radius)
+                .border_1()
+                .border_color(cx.theme().border)
+                .bg(cx.theme().background.opacity(0.6))
+                .hover(|s| s.bg(cx.theme().list_hover))
                 .cursor_pointer()
                 .on_click(move |_, win, app| cb(idx, win, app))
                 .child(header)
@@ -251,12 +258,7 @@ pub(super) fn render_chat_entry(
                             )
                             .selectable(true),
                         )
-                }));
-
-            Bubble::new()
-                .with_variant(BubbleVariant::Outline)
-                .w_full()
-                .child(body)
+                }))
                 .into_any_element()
         }
         AgentChatEntry::ToolCall {
@@ -282,10 +284,19 @@ pub(super) fn render_chat_entry(
                     .text_color(cx.theme().danger)
                     .into_any_element(),
             };
-            let status_tag = match ok {
-                None => Tag::info().xsmall().child("Running"),
-                Some(true) => Tag::success().xsmall().child("Done"),
-                Some(false) => Tag::danger().xsmall().child("Error"),
+            let kind_badge = classify_tool_kind_badge(name);
+            let display_detail = if summary.is_empty() {
+                name.clone()
+            } else {
+                summary.clone()
+            };
+            let status_el: gpui_kit::AnyElement = match ok {
+                None => ShimmerText::new("Running")
+                    .id(ElementId::Name(format!("agent-tool-run-{idx}").into()))
+                    .text_xs()
+                    .into_any_element(),
+                Some(true) => div().into_any_element(),
+                Some(false) => Tag::danger().xsmall().child("Error").into_any_element(),
             };
             let expand_cb = Rc::clone(on_toggle_expand);
             let diff_stats = diff.as_ref().map(|(_, before, after)| {
@@ -306,6 +317,11 @@ pub(super) fn render_chat_entry(
                         cb(rel.clone(), before.clone(), after.clone(), win, app);
                     })
             });
+            let border_col = if ok.is_none() {
+                cx.theme().primary.opacity(0.45)
+            } else {
+                cx.theme().border
+            };
             div()
                 .id(ElementId::Name(format!("agent-msg-{idx}").into()))
                 .w_full()
@@ -315,8 +331,9 @@ pub(super) fn render_chat_entry(
                 .py_1p5()
                 .rounded(cx.theme().radius)
                 .border_1()
-                .border_color(cx.theme().border)
+                .border_color(border_col)
                 .bg(cx.theme().background)
+                .hover(|s| s.bg(cx.theme().list_hover))
                 .cursor_pointer()
                 .on_click(move |_, win, app| expand_cb(idx, win, app))
                 .child(
@@ -333,18 +350,16 @@ pub(super) fn render_chat_entry(
                                 .gap_1p5()
                                 .min_w_0()
                                 .flex_1()
+                                .overflow_hidden()
                                 .text_xs()
                                 .text_color(cx.theme().foreground)
                                 .child(div().flex_shrink_0().child(status_icon))
                                 .child(
-                                    Tag::secondary()
-                                        .outline()
-                                        .xsmall()
-                                        .child(name.clone()),
+                                    div().flex_shrink_0().child(
+                                        Tag::secondary().outline().xsmall().child(kind_badge),
+                                    ),
                                 )
-                                .when(!summary.is_empty(), |el| {
-                                    el.child(div().min_w_0().truncate().child(summary.clone()))
-                                }),
+                                .child(div().flex_1().min_w_0().truncate().child(display_detail)),
                         )
                         .child(
                             div()
@@ -356,7 +371,9 @@ pub(super) fn render_chat_entry(
                                     el.child(Tag::secondary().outline().xsmall().child(stats))
                                 })
                                 .children(diff_btn)
-                                .child(status_tag),
+                                .when(ok.is_none() || *ok == Some(false), |el| {
+                                    el.child(status_el)
+                                }),
                         ),
                 )
                 .children((*expanded && !output.is_empty()).then(|| {
@@ -493,5 +510,31 @@ pub(super) fn render_running_indicator(
                 )
                 .child(Skeleton::new().w_3_5().h(px(10.0)).rounded(cx.theme().radius))
         }))
+}
+
+fn classify_tool_kind_badge(name: &str) -> &'static str {
+    let lower = name.to_ascii_lowercase();
+    if lower.starts_with("file ")
+        || lower.contains("read")
+        || lower.contains("view")
+        || lower.contains("open")
+    {
+        "Read"
+    } else if lower.contains("edit") || lower.contains("write") || lower.contains("patch") {
+        "Edit"
+    } else if lower.contains("search") || lower.contains("grep") || lower.contains("find") {
+        "Search"
+    } else if lower.contains("compile")
+        || lower.contains("run")
+        || lower.contains("cmd")
+        || lower.contains("bash")
+        || lower.contains("sh")
+        || lower.contains("cargo")
+        || lower.contains("typst")
+    {
+        "Run"
+    } else {
+        "Tool"
+    }
 }
 

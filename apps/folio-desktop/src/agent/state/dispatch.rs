@@ -193,6 +193,13 @@ impl FolioShell {
                     thread.acp_config_options = config_options;
                     thread.acp_tier = tier;
                     thread.acp_capabilities = capabilities;
+                    for entry in &mut thread.entries {
+                        if let AgentChatEntry::ToolCall { ok, .. } = entry
+                            && ok.is_none()
+                        {
+                            *ok = Some(true);
+                        }
+                    }
                     self.agent_panel.running = false;
                     self.persist_active_agent_thread();
                 }
@@ -336,7 +343,15 @@ impl FolioShell {
                         .agent_panel
                         .turn_started_epoch
                         .map(|s| now_epoch_secs().saturating_sub(s));
-                    self.agent_panel.current_thread_mut().last_worked_secs = worked;
+                    let thread = self.agent_panel.current_thread_mut();
+                    thread.last_worked_secs = worked;
+                    for entry in &mut thread.entries {
+                        if let AgentChatEntry::ToolCall { ok, .. } = entry
+                            && ok.is_none()
+                        {
+                            *ok = Some(true);
+                        }
+                    }
                     self.agent_panel.running = false;
                     self.agent_panel.turn_started_epoch = None;
                     self.agent_panel.pending_permission = None;

@@ -442,14 +442,12 @@ pub(super) fn render_work_group(
         .iter()
         .filter(|e| matches!(e, AgentChatEntry::ToolCall { diff: Some(_), .. }))
         .count();
-    let count = entries.len();
 
     let header = render_work_group_header(
         group_start,
         &summary_label,
         expanded,
         running,
-        count,
         file_changes,
         on_toggle_group,
         cx,
@@ -491,13 +489,11 @@ pub(super) fn render_work_group(
     container.into_any_element()
 }
 
-#[expect(clippy::too_many_arguments)]
 fn render_work_group_header(
     group_start: usize,
     summary_label: &str,
     expanded: bool,
     running: bool,
-    count: usize,
     file_changes: usize,
     on_toggle_group: &Rc<AgentArgCb<usize>>,
     cx: &App,
@@ -544,26 +540,14 @@ fn render_work_group_header(
                     .xsmall(),
                 ),
         )
-        .child(
-            div()
-                .h_flex()
-                .items_center()
-                .gap_1()
-                .when(file_changes > 0, |el| {
-                    el.child(
-                        Tag::success()
-                            .outline()
-                            .xsmall()
-                            .child(format!("{file_changes} file(s)")),
-                    )
-                })
-                .child(
-                    Tag::secondary()
-                        .outline()
-                        .xsmall()
-                        .child(format!("{count} step(s)")),
-                ),
-        )
+        .when(file_changes > 0, |el| {
+            el.child(
+                Tag::success()
+                    .outline()
+                    .xsmall()
+                    .child(format!("{file_changes} file(s)")),
+            )
+        })
         .into_any_element()
 }
 

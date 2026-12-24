@@ -15,7 +15,7 @@ use gpui_kit::component::{ActiveTheme as _, Disableable as _, Icon, Sizable as _
 use gpui_kit::gpui::{
     AnyElement, Context, ElementId, FontWeight, Image, ImageSource, InteractiveElement as _,
     IntoElement, ParentElement as _, ScrollStrategy, SharedString, StatefulInteractiveElement as _,
-    Styled as _, Window, div, img, px, relative, rgb, uniform_list,
+    Styled as _, Window, canvas, div, img, px, relative, rgb, uniform_list,
 };
 use gpui_kit::prelude::FluentBuilder as _;
 
@@ -107,7 +107,8 @@ impl FolioShell {
         let viewport_w = f32::from(window.viewport_size().width);
         let sidebar_w = if self.sidebar_open { 236.0 } else { 0.0 };
         let agent_w = if self.agent_panel.open { 360.0 } else { 0.0 };
-        let avail_w = (viewport_w - sidebar_w - agent_w - RAIL_WIDTH - 48.0).max(sheet_w);
+        let rail_w = self.doc_viewer_rail_width.get().max(120.0);
+        let avail_w = (viewport_w - sidebar_w - agent_w - rail_w - 48.0).max(sheet_w);
 
         #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
         let cols = ((avail_w + SHEET_GAP) / (sheet_w + SHEET_GAP))
@@ -344,11 +345,27 @@ impl FolioShell {
             )
         };
 
+        let rail_width_cell = std::rc::Rc::clone(&self.doc_viewer_rail_width);
         div()
+            .relative()
             .size_full()
             .bg(cx.theme().sidebar)
             .pt_2()
             .v_flex()
+            .child(
+                canvas(
+                    move |bounds, _, _| {
+                        let w = f32::from(bounds.size.width);
+                        if w > 40.0 {
+                            rail_width_cell.set(w);
+                        }
+                    },
+                    |_, (), _, _| {},
+                )
+                .absolute()
+                .inset_0()
+                .size_full(),
+            )
             .child(rail_tabs)
             .child(div().flex_1().min_h_0().w_full().child(rail_body))
     }
@@ -373,7 +390,8 @@ impl FolioShell {
             return skel.into_any_element();
         }
 
-        let thumb_w = 72.0_f32;
+        let rail_w = self.doc_viewer_rail_width.get().max(120.0);
+        let thumb_w = (rail_w - 36.0).clamp(64.0, 260.0);
         let thumb_h = (thumb_w * self.page_aspect_ratio()).round();
         let cols_safe = cols.max(1);
 

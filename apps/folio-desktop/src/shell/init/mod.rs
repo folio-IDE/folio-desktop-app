@@ -138,6 +138,7 @@ impl FolioShell {
             },
             doc_viewer_open: false,
             doc_viewer_rail_outline: false,
+            doc_viewer_rail_width: std::rc::Rc::new(std::cell::Cell::new(164.0)),
             doc_viewer_active_page: 0,
             doc_viewer_zoom_pct: 72,
             doc_viewer_scroll: gpui_kit::gpui::UniformListScrollHandle::new(),

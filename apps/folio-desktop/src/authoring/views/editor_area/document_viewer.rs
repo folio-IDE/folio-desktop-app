@@ -299,10 +299,7 @@ impl FolioShell {
                 self.render_doc_viewer_outline_list(cols, cx),
             )
         } else {
-            motion::section_fade_in(
-                "doc-rail-thumbs",
-                self.render_doc_viewer_thumbs_list(total_pages, cols, cx),
-            )
+            self.render_doc_viewer_thumbs_list(total_pages, cols, cx)
         };
 
         let rail_width_cell = std::rc::Rc::clone(&self.doc_viewer_rail_width);
@@ -675,18 +672,13 @@ fn render_spread_sheet(
 }
 
 fn render_page_surface(
-    page_idx: usize,
+    _page_idx: usize,
     cached: Option<Arc<Image>>,
     is_thumb: bool,
     cx: &gpui_kit::App,
 ) -> AnyElement {
     if let Some(image) = cached {
-        let fade_id = if is_thumb {
-            ElementId::Name(format!("doc-thumb-fade-{page_idx}").into())
-        } else {
-            ElementId::Name(format!("doc-sheet-fade-{page_idx}").into())
-        };
-        motion::fade_in_once(fade_id, 180, img(ImageSource::Image(image)).size_full())
+        img(ImageSource::Image(image)).size_full().into_any_element()
     } else if is_thumb {
         render_thumb_skeleton(cx)
     } else {

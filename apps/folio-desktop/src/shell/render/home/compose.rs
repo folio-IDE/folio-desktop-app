@@ -12,7 +12,6 @@ use gpui_kit::assets::IconName as LucideIcon;
 use gpui_kit::base::Disableable as _;
 use gpui_kit::component::Icon;
 use gpui_kit::component::list::ListItem;
-use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::gpui::{AnyElement, MouseButton, deferred};
 
 impl FolioShell {
@@ -243,8 +242,6 @@ impl FolioShell {
                     .mb_1()
                     .min_w(px(240.0))
                     .max_w(px(420.0))
-                    .max_h(px(280.0))
-                    .overflow_y_scrollbar()
                     .rounded(cx.theme().radius_lg)
                     .border_1()
                     .border_color(cx.theme().border)
@@ -352,8 +349,6 @@ impl FolioShell {
                     .mb_1()
                     .min_w(px(260.0))
                     .max_w(px(440.0))
-                    .max_h(px(300.0))
-                    .overflow_y_scrollbar()
                     .rounded(cx.theme().radius_lg)
                     .border_1()
                     .border_color(cx.theme().border)
@@ -490,8 +485,6 @@ impl FolioShell {
                     .mb_1()
                     .min_w(px(240.0))
                     .max_w(px(420.0))
-                    .max_h(px(240.0))
-                    .overflow_y_scrollbar()
                     .rounded(cx.theme().radius_lg)
                     .border_1()
                     .border_color(cx.theme().border)
@@ -552,17 +545,16 @@ fn render_popover_check_row(
         .h_flex()
         .items_center()
         .justify_between()
-        .gap_2()
+        .gap_3()
         .child(
             div()
-                .flex_1()
                 .min_w_0()
                 .overflow_hidden()
                 .h_flex()
                 .items_center()
                 .gap_2()
                 .child(div().flex_shrink_0().child(icon))
-                .child(div().flex_1().min_w_0().truncate().child(label))
+                .child(div().min_w_0().truncate().child(label))
                 .when_some(badge, |el, badge_text| {
                     el.child(
                         div()

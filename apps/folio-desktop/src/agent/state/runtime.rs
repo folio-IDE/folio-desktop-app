@@ -144,6 +144,7 @@ impl FolioShell {
             .workspace
             .as_ref()
             .map(|ws| ws.root().to_path_buf())
+            .or_else(|| self.home_selected_project.clone())
             .unwrap_or_default();
         let title = match kind {
             ThreadKind::FolioAgent => "New thread".to_owned(),
@@ -460,6 +461,83 @@ impl FolioShell {
             }
         }
         self.agent_panel.threads_open = false;
+        cx.notify();
+    }
+
+    pub(crate) fn resume_acp_session_summary(
+        &mut self,
+        summary: folio_extensions::infrastructure::acp_registry::AcpSessionSummary,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(pos) = self
+            .agent_panel
+            .threads
+            .iter()
+            .position(|t| t.acp_session_id.as_deref() == Some(summary.session_id.as_str()))
+        {
+            self.agent_panel.active_thread = pos;
+            self.agent_panel.threads_open = false;
+            self.home_section = crate::shell::HomeSection::Compose;
+            cx.notify();
+            return;
+        }
+
+        let active_kind = self.agent_panel.current_thread().map_or_else(
+            || ThreadKind::AcpAgent {
+                id: "antigravity-acp".to_owned(),
+                name: "Google Antigravity".to_owned(),
+            },
+            |t| t.kind.clone(),
+        );
+        let ws_root = summary
+            .cwd
+            .as_deref()
+            .map(PathBuf::from)
+            .or_else(|| self.home_selected_project.clone())
+            .or_else(|| self.workspace.as_ref().map(|w| w.root().to_path_buf()))
+            .unwrap_or_default();
+        if !ws_root.as_os_str().is_empty()
+            && ws_root.is_dir()
+            && self.home_selected_project.as_ref() != Some(&ws_root)
+        {
+            self.select_home_project(Some(ws_root.clone()), cx);
+        }
+        let title = summary
+            .title
+            .as_deref()
+            .filter(|t| !t.trim().is_empty())
+            .unwrap_or(&summary.session_id)
+            .to_owned();
+        let mut thread = AgentThread::with_kind(ws_root.clone(), title, active_kind.clone());
+        if let Some(saved) = self
+            .agent_panel
+            .thread_store
+            .threads
+            .iter()
+            .find(|t| t.acp_session_id.as_deref() == Some(summary.session_id.as_str()))
+        {
+            thread.id.clone_from(&saved.id);
+            for (is_user, text) in &saved.messages {
+                if *is_user {
+                    thread.entries.push(AgentChatEntry::User {
+                        text: text.clone(),
+                        files: Vec::new(),
+                    });
+                } else {
+                    thread.entries.push(AgentChatEntry::Assistant(text.clone()));
+                }
+            }
+        }
+        thread.acp_session_id = Some(summary.session_id);
+        let thread_id = thread.id.clone();
+        self.agent_panel.threads.push(thread);
+        self.agent_panel.active_thread = self.agent_panel.threads.len().saturating_sub(1);
+        self.agent_panel.threads_open = false;
+        self.home_section = crate::shell::HomeSection::Compose;
+        if let ThreadKind::AcpAgent { id, name } = active_kind {
+            self.ensure_acp_session_for_thread(&thread_id, &id, &name, ws_root, cx);
+        }
+        self.persist_active_agent_thread();
         cx.notify();
     }
 

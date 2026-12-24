@@ -402,39 +402,8 @@ impl FolioShell {
             }),
             Box::new(move |summary, _, app| {
                 ent_resume_acp.update(app, |this, cx| {
-                    let active_kind = this.agent_panel.current_thread().map_or_else(
-                        || ThreadKind::AcpAgent {
-                            id: "antigravity-acp".to_owned(),
-                            name: "Google Antigravity".to_owned(),
-                        },
-                        |t| t.kind.clone(),
-                    );
-                    let ws_root = summary
-                        .cwd
-                        .as_deref()
-                        .map(PathBuf::from)
-                        .or_else(|| this.workspace.as_ref().map(|w| w.root().to_path_buf()))
-                        .unwrap_or_default();
-                    let title = summary
-                        .title
-                        .as_deref()
-                        .filter(|t| !t.trim().is_empty())
-                        .unwrap_or(&summary.session_id)
-                        .to_owned();
-                    let mut thread =
-                        AgentThread::with_kind(ws_root.clone(), title, active_kind.clone());
-                    thread.acp_session_id = Some(summary.session_id);
-                    let thread_id = thread.id.clone();
-                    this.agent_panel.threads.push(thread);
-                    this.agent_panel.active_thread =
-                        this.agent_panel.threads.len().saturating_sub(1);
                     this.agent_panel.open = true;
-                    this.agent_panel.threads_open = false;
-                    if let ThreadKind::AcpAgent { id, name } = active_kind {
-                        this.ensure_acp_session_for_thread(&thread_id, &id, &name, ws_root, cx);
-                    }
-                    this.persist_active_agent_thread();
-                    cx.notify();
+                    this.resume_acp_session_summary(summary, cx);
                 });
             }),
             Box::new(cx.listener(|this, _, _, cx| {

@@ -274,6 +274,7 @@ impl FolioShell {
             home_selected_project: None,
             home_project_branches: Vec::new(),
             home_whats_new_open: false,
+            home_history_expanded_ws: BTreeSet::new(),
             onboarding_open: !config.general.onboarding_completed,
             onboarding_splash: !config.general.onboarding_completed,
             onboarding_splash_progress: 0.0,

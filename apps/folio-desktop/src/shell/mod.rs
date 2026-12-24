@@ -290,6 +290,7 @@ pub struct FolioShell {
     pub(crate) home_selected_project: Option<PathBuf>,
     pub(crate) home_project_branches: Vec<BranchInfo>,
     pub(crate) home_whats_new_open: bool,
+    pub(crate) home_history_expanded_ws: BTreeSet<PathBuf>,
     pub(crate) onboarding_open: bool,
     pub(crate) onboarding_splash: bool,
     pub(crate) onboarding_splash_progress: f32,

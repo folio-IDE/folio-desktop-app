@@ -8,6 +8,7 @@ use gpui_kit::assets::IconName as LucideIcon;
 use gpui_kit::base::{Selectable as _, StyledExt as _};
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::list::ListItem;
+use gpui_kit::component::resizable::{h_resizable, resizable_panel};
 use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::skeleton::Skeleton;
 use gpui_kit::component::{ActiveTheme as _, Disableable as _, Icon, Sizable as _};
@@ -71,18 +72,20 @@ impl FolioShell {
                 .child(self.t(&LocalizedMessage::new(keys::PREVIEW_EMPTY)))
                 .into_any_element()
         } else {
-            div()
-                .size_full()
-                .h_flex()
-                .overflow_hidden()
-                .child(self.render_doc_viewer_rail(total_pages, cols, cx))
-                .child(self.render_doc_viewer_spread_canvas(
+            h_resizable("doc-viewer-split")
+                .child(
+                    resizable_panel()
+                        .size(px(RAIL_WIDTH))
+                        .size_range(px(120.0)..px(360.0))
+                        .child(self.render_doc_viewer_rail(total_pages, cols, cx)),
+                )
+                .child(resizable_panel().child(self.render_doc_viewer_spread_canvas(
                     total_pages,
                     cols,
                     sheet_w,
                     sheet_h,
                     cx,
-                ))
+                )))
                 .into_any_element()
         };
 
@@ -342,12 +345,8 @@ impl FolioShell {
         };
 
         div()
-            .w(px(RAIL_WIDTH))
-            .h_full()
-            .flex_shrink_0()
+            .size_full()
             .bg(cx.theme().sidebar)
-            .border_r_1()
-            .border_color(cx.theme().border)
             .pt_2()
             .v_flex()
             .child(rail_tabs)
@@ -453,12 +452,61 @@ impl FolioShell {
         .into_any_element()
     }
 
+    fn collect_effective_outline_items(
+        &self,
+    ) -> Vec<folio_authoring::typst::PdfOutlineItem> {
+        if !self.pdf_studio.outline_items.is_empty() {
+            return self.pdf_studio.outline_items.clone();
+        }
+        let Some(ws) = self.workspace.as_ref() else {
+            return Vec::new();
+        };
+        let total_pages = self.pdf_studio.page_count.max(1);
+        let included: Vec<_> = self
+            .pdf_studio
+            .entries
+            .iter()
+            .filter(|e| e.included && !e.is_toc)
+            .collect();
+        if included.is_empty() {
+            return Vec::new();
+        }
+
+        let mut raw_headings: Vec<(u8, String)> = Vec::new();
+        for entry in &included {
+            let id = folio_kernel::DocumentId::from_path(&entry.relative_path);
+            let text = ws
+                .buffer(&id)
+                .map(folio_authoring::workspace::DocumentBuffer::text)
+                .or_else(|| std::fs::read_to_string(ws.root().join(&entry.relative_path)).ok());
+            let Some(text) = text else {
+                continue;
+            };
+            extract_headings_from_source(&text, entry.is_markdown, &mut raw_headings);
+        }
+
+        let total_headings = raw_headings.len().max(1);
+        raw_headings
+            .into_iter()
+            .enumerate()
+            .map(|(ix, (level, title))| {
+                let page_1 = ((ix * total_pages) / total_headings) + 1;
+                folio_authoring::typst::PdfOutlineItem {
+                    level: usize::from(level),
+                    title,
+                    page_1: page_1.min(total_pages),
+                }
+            })
+            .collect()
+    }
+
     fn render_doc_viewer_outline_list(
         &self,
         cols: usize,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        if self.pdf_studio.outline_items.is_empty() {
+        let items = self.collect_effective_outline_items();
+        if items.is_empty() {
             if self.pdf_studio.compiling {
                 let mut list = div().w_full().p_2().v_flex().gap_2();
                 for w in [120.0, 96.0, 108.0, 88.0, 114.0] {
@@ -483,11 +531,7 @@ impl FolioShell {
 
         let cols_safe = cols.max(1);
         let active_page_1 = self.doc_viewer_active_page.saturating_add(1);
-        let active_idx = self
-            .pdf_studio
-            .outline_items
-            .iter()
-            .rposition(|item| item.page_1 <= active_page_1);
+        let active_idx = items.iter().rposition(|item| item.page_1 <= active_page_1);
 
         let mut list = div()
             .id("doc-viewer-outline-scroll")
@@ -497,7 +541,7 @@ impl FolioShell {
             .v_flex()
             .gap_0p5();
 
-        for (ix, item) in self.pdf_studio.outline_items.iter().enumerate() {
+        for (ix, item) in items.iter().enumerate() {
             let is_active = active_idx == Some(ix);
             let indent = px(
                 f32::from(u8::try_from(item.level.saturating_sub(1).min(3)).unwrap_or(0)) * 10.0,
@@ -768,6 +812,33 @@ fn render_sheet_skeleton(cx: &gpui_kit::App) -> AnyElement {
                 .rounded(cx.theme().radius),
         )
         .into_any_element()
+}
+
+fn extract_headings_from_source(
+    text: &str,
+    is_markdown: bool,
+    out: &mut Vec<(u8, String)>,
+) {
+    let mut in_fence = false;
+    for line in text.lines() {
+        let trimmed = line.trim();
+        if trimmed.starts_with("```") {
+            in_fence = !in_fence;
+            continue;
+        }
+        if in_fence || trimmed.is_empty() {
+            continue;
+        }
+        let marker = if is_markdown { '#' } else { '=' };
+        let count = trimmed.bytes().take_while(|&b| b == marker as u8).count();
+        if (1..=3).contains(&count) && trimmed.as_bytes().get(count) == Some(&b' ') {
+            let title = trimmed[count + 1..].trim();
+            if !title.is_empty() {
+                let level = u8::try_from(count).unwrap_or(1);
+                out.push((level, title.to_owned()));
+            }
+        }
+    }
 }
 
 fn render_doc_viewer_error(err: String, cx: &gpui_kit::App) -> AnyElement {

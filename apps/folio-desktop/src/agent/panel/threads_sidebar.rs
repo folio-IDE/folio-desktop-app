@@ -16,7 +16,6 @@ use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::shimmer::ShimmerText;
 use gpui_kit::component::spinner::Spinner;
-use gpui_kit::component::tag::Tag;
 use gpui_kit::component::{ActiveTheme as _, Icon, IconName, Sizable as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
@@ -541,11 +540,16 @@ fn render_work_group_header(
                 ),
         )
         .when(file_changes > 0, |el| {
+            let label = if file_changes == 1 {
+                "1 file modified".to_owned()
+            } else {
+                format!("{file_changes} files modified")
+            };
             el.child(
-                Tag::success()
-                    .outline()
-                    .xsmall()
-                    .child(format!("{file_changes} file(s)")),
+                div()
+                    .text_xs()
+                    .text_color(cx.theme().muted_foreground)
+                    .child(label),
             )
         })
         .into_any_element()

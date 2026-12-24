@@ -18,7 +18,6 @@ use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::shimmer::ShimmerText;
 use gpui_kit::component::skeleton::Skeleton;
 use gpui_kit::component::spinner::Spinner;
-use gpui_kit::component::tag::Tag;
 use gpui_kit::component::text::TextView;
 use gpui_kit::component::{ActiveTheme as _, Icon, IconName, Sizable as _};
 use gpui_kit::prelude::FluentBuilder as _;
@@ -207,13 +206,7 @@ pub(super) fn render_chat_entry(
                         .text_xs()
                         .text_color(cx.theme().muted_foreground)
                         .child(Icon::new(LucideIcon::Sparkles).xsmall())
-                        .child("Thought")
-                        .child(
-                            Tag::secondary()
-                                .outline()
-                                .xsmall()
-                                .child(format!("{line_count} lines")),
-                        ),
+                        .child(format!("Thought · {line_count} lines")),
                 )
                 .child(
                     Icon::new(if *collapsed {
@@ -230,12 +223,14 @@ pub(super) fn render_chat_entry(
                 .w_full()
                 .v_flex()
                 .gap_1p5()
-                .px_2p5()
-                .py_1p5()
+                .px_2()
+                .py_1()
                 .rounded(cx.theme().radius)
-                .border_1()
-                .border_color(cx.theme().border)
-                .bg(cx.theme().background.opacity(0.6))
+                .when(!*collapsed, |el| {
+                    el.border_1()
+                        .border_color(cx.theme().border.opacity(0.6))
+                        .bg(cx.theme().background.opacity(0.4))
+                })
                 .hover(|s| s.bg(cx.theme().list_hover))
                 .cursor_pointer()
                 .on_click(move |_, win, app| cb(idx, win, app))
@@ -248,7 +243,7 @@ pub(super) fn render_chat_entry(
                         .overflow_y_scrollbar()
                         .pt_1()
                         .border_t_1()
-                        .border_color(cx.theme().border)
+                        .border_color(cx.theme().border.opacity(0.5))
                         .text_xs()
                         .text_color(cx.theme().muted_foreground)
                         .child(
@@ -275,16 +270,15 @@ pub(super) fn render_chat_entry(
                     .xsmall()
                     .color(cx.theme().primary)
                     .into_any_element(),
-                Some(true) => Icon::new(IconName::Check)
+                Some(true) => Icon::new(tool_action_icon(name, diff.is_some()))
                     .xsmall()
-                    .text_color(cx.theme().success)
+                    .text_color(cx.theme().muted_foreground)
                     .into_any_element(),
                 Some(false) => Icon::new(LucideIcon::TriangleAlert)
                     .xsmall()
                     .text_color(cx.theme().danger)
                     .into_any_element(),
             };
-            let kind_badge = classify_tool_kind_badge(name);
             let display_detail = if summary.is_empty() {
                 name.clone()
             } else {
@@ -296,7 +290,11 @@ pub(super) fn render_chat_entry(
                     .text_xs()
                     .into_any_element(),
                 Some(true) => div().into_any_element(),
-                Some(false) => Tag::danger().xsmall().child("Error").into_any_element(),
+                Some(false) => div()
+                    .text_xs()
+                    .text_color(cx.theme().danger)
+                    .child("Error")
+                    .into_any_element(),
             };
             let expand_cb = Rc::clone(on_toggle_expand);
             let diff_stats = diff.as_ref().map(|(_, before, after)| {
@@ -304,7 +302,7 @@ pub(super) fn render_chat_entry(
                 let a_lines = after.lines().count();
                 let added = a_lines.saturating_sub(b_lines);
                 let removed = b_lines.saturating_sub(a_lines);
-                format!("+{added} / -{removed}")
+                format!("+{added} -{removed}")
             });
             let diff_btn = diff.clone().map(|(rel, before, after)| {
                 let cb = Rc::clone(on_open_diff);
@@ -317,22 +315,21 @@ pub(super) fn render_chat_entry(
                         cb(rel.clone(), before.clone(), after.clone(), win, app);
                     })
             });
-            let border_col = if ok.is_none() {
-                cx.theme().primary.opacity(0.45)
-            } else {
-                cx.theme().border
-            };
             div()
                 .id(ElementId::Name(format!("agent-msg-{idx}").into()))
                 .w_full()
                 .v_flex()
                 .gap_1()
-                .px_2p5()
-                .py_1p5()
+                .px_2()
+                .py_1()
                 .rounded(cx.theme().radius)
-                .border_1()
-                .border_color(border_col)
-                .bg(cx.theme().background)
+                .when(ok.is_none() || *expanded, |el| {
+                    el.border_1().border_color(if ok.is_none() {
+                        cx.theme().primary.opacity(0.35)
+                    } else {
+                        cx.theme().border.opacity(0.6)
+                    })
+                })
                 .hover(|s| s.bg(cx.theme().list_hover))
                 .cursor_pointer()
                 .on_click(move |_, win, app| expand_cb(idx, win, app))
@@ -352,13 +349,12 @@ pub(super) fn render_chat_entry(
                                 .flex_1()
                                 .overflow_hidden()
                                 .text_xs()
-                                .text_color(cx.theme().foreground)
+                                .text_color(if *ok == Some(false) {
+                                    cx.theme().danger
+                                } else {
+                                    cx.theme().muted_foreground
+                                })
                                 .child(div().flex_shrink_0().child(status_icon))
-                                .child(
-                                    div().flex_shrink_0().child(
-                                        Tag::secondary().outline().xsmall().child(kind_badge),
-                                    ),
-                                )
                                 .child(div().flex_1().min_w_0().truncate().child(display_detail)),
                         )
                         .child(
@@ -366,9 +362,14 @@ pub(super) fn render_chat_entry(
                                 .flex_shrink_0()
                                 .h_flex()
                                 .items_center()
-                                .gap_1()
+                                .gap_1p5()
                                 .when_some(diff_stats, |el, stats| {
-                                    el.child(Tag::secondary().outline().xsmall().child(stats))
+                                    el.child(
+                                        div()
+                                            .text_xs()
+                                            .text_color(cx.theme().muted_foreground)
+                                            .child(stats),
+                                    )
                                 })
                                 .children(diff_btn)
                                 .when(ok.is_none() || *ok == Some(false), |el| {
@@ -384,7 +385,7 @@ pub(super) fn render_chat_entry(
                         .overflow_y_scrollbar()
                         .pt_1()
                         .border_t_1()
-                        .border_color(cx.theme().border)
+                        .border_color(cx.theme().border.opacity(0.5))
                         .text_xs()
                         .text_color(cx.theme().muted_foreground)
                         .child(output.clone())
@@ -491,7 +492,10 @@ pub(super) fn render_running_indicator(
                         ),
                 )
                 .children((elapsed > 0).then(|| {
-                    Tag::info().xsmall().child(format!("{elapsed}s"))
+                    div()
+                        .text_xs()
+                        .text_color(cx.theme().muted_foreground)
+                        .child(format!("{elapsed}s"))
                 })),
         )
         .children(active_tool.is_none().then(|| {
@@ -512,18 +516,13 @@ pub(super) fn render_running_indicator(
         }))
 }
 
-fn classify_tool_kind_badge(name: &str) -> &'static str {
+fn tool_action_icon(name: &str, has_diff: bool) -> LucideIcon {
+    if has_diff {
+        return LucideIcon::FileDiff;
+    }
     let lower = name.to_ascii_lowercase();
-    if lower.starts_with("file ")
-        || lower.contains("read")
-        || lower.contains("view")
-        || lower.contains("open")
-    {
-        "Read"
-    } else if lower.contains("edit") || lower.contains("write") || lower.contains("patch") {
-        "Edit"
-    } else if lower.contains("search") || lower.contains("grep") || lower.contains("find") {
-        "Search"
+    if lower.contains("search") || lower.contains("grep") || lower.contains("find") {
+        LucideIcon::Search
     } else if lower.contains("compile")
         || lower.contains("run")
         || lower.contains("cmd")
@@ -532,9 +531,9 @@ fn classify_tool_kind_badge(name: &str) -> &'static str {
         || lower.contains("cargo")
         || lower.contains("typst")
     {
-        "Run"
+        LucideIcon::Terminal
     } else {
-        "Tool"
+        LucideIcon::FileText
     }
 }
 

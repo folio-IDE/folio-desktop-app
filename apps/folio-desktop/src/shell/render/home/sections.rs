@@ -1,9 +1,9 @@
 use super::super::*;
 use crate::shell::HomeSection;
-use folio_agent::infrastructure::threads::format_relative_age;
 use folio_settings::i18n::locales::keys;
+use gpui_kit::assets::IconName as LucideIcon;
 use gpui_kit::component::Icon;
-use gpui_kit::component::badge::Badge;
+use gpui_kit::component::input::Input;
 use gpui_kit::component::list::ListItem;
 use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::skeleton::Skeleton;
@@ -42,10 +42,10 @@ impl FolioShell {
             .home_selected_project
             .clone()
             .or_else(|| recents.first().cloned());
-
         let featured_card = featured_path
             .as_deref()
             .map(|p| self.render_continue_where_left_off_card(p, cx));
+        let table_section = self.render_projects_table(&recents, &empty, cx);
 
         let list = div()
             .id("home-projects-scroll")
@@ -54,35 +54,110 @@ impl FolioShell {
             .min_h_0()
             .overflow_y_scrollbar()
             .v_flex()
-            .gap_3()
+            .gap_4()
             .when_some(featured_card, gpui_kit::gpui::ParentElement::child)
-            .when(recents.is_empty(), |el| {
-                el.child(
-                    div()
-                        .w_full()
-                        .rounded(cx.theme().radius_lg)
-                        .border_1()
-                        .border_color(cx.theme().border)
-                        .p_6()
-                        .text_sm()
-                        .text_center()
-                        .text_color(cx.theme().muted_foreground)
-                        .child(empty),
-                )
-            })
-            .children(recents.into_iter().enumerate().map(|(ix, path)| {
-                self.render_home_project_card(ix, &path, cx)
-            }));
+            .child(table_section);
 
         div()
             .w_full()
-            .max_w(px(640.0))
+            .max_w(px(760.0))
             .h_full()
             .min_h_0()
             .v_flex()
             .gap_4()
             .child(render_section_header(title, actions, cx))
             .child(list)
+    }
+
+    fn render_projects_table(
+        &self,
+        recents: &[PathBuf],
+        empty: &str,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let query = self.home_projects_filter.trim().to_lowercase();
+        let filtered_recents: Vec<PathBuf> = recents
+            .iter()
+            .filter(|p| {
+                if query.is_empty() {
+                    return true;
+                }
+                let name = p
+                    .file_name()
+                    .map(|n| n.to_string_lossy().to_lowercase())
+                    .unwrap_or_default();
+                let title = self
+                    .project_snapshots
+                    .get(p)
+                    .and_then(|s| s.title.as_deref())
+                    .map(str::to_lowercase)
+                    .unwrap_or_default();
+                name.contains(&query)
+                    || title.contains(&query)
+                    || p.to_string_lossy().to_lowercase().contains(&query)
+            })
+            .cloned()
+            .collect();
+
+        let table_header = div()
+            .w_full()
+            .h_flex()
+            .items_center()
+            .justify_between()
+            .gap_3()
+            .pt_2()
+            .child(
+                div()
+                    .text_sm()
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(cx.theme().foreground)
+                    .child("Todos los proyectos"),
+            )
+            .child(
+                div().w(px(220.0)).child(
+                    Input::new(&self.home_projects_filter_input)
+                        .small()
+                        .prefix(Icon::new(LucideIcon::Search).xsmall()),
+                ),
+            );
+
+        let columns_bar = div()
+            .w_full()
+            .px_3()
+            .py_1p5()
+            .border_b_1()
+            .border_color(cx.theme().border)
+            .h_flex()
+            .items_center()
+            .gap_3()
+            .text_xs()
+            .text_color(cx.theme().muted_foreground)
+            .child(div().flex_1().min_w_0().child("Nombre"))
+            .child(div().w(px(130.0)).flex_shrink_0().child("Formato"))
+            .child(div().w(px(64.0)).flex_shrink_0().child("Páginas"))
+            .child(div().w(px(90.0)).flex_shrink_0().child("Modificado"))
+            .child(div().w(px(32.0)).flex_shrink_0());
+
+        let empty_msg = empty.to_owned();
+        let rows_box = div()
+            .w_full()
+            .v_flex()
+            .child(columns_bar)
+            .when(filtered_recents.is_empty(), |el| {
+                el.child(
+                    div()
+                        .p_6()
+                        .text_sm()
+                        .text_center()
+                        .text_color(cx.theme().muted_foreground)
+                        .child(empty_msg),
+                )
+            })
+            .children(filtered_recents.into_iter().enumerate().map(|(ix, path)| {
+                self.render_home_project_table_row(ix, &path, cx)
+            }));
+
+        div().w_full().v_flex().gap_2().child(table_header).child(rows_box)
     }
 
     pub(crate) fn update_active_project_snapshot(&mut self) {
@@ -119,6 +194,13 @@ impl FolioShell {
             .or_else(|| self.config.general.recent_workspaces.first().cloned());
         if let Some(ws_path) = target {
             self.ensure_home_project_thumbnail(&ws_path, cx);
+        }
+        let recents = self.config.general.recent_workspaces.clone();
+        for ws in recents {
+            if self.project_snapshots.get(&ws).is_none() {
+                let snap = super::snapshots::inspect_project_snapshot_from_disk(&ws);
+                self.project_snapshots.upsert(&ws, snap);
+            }
         }
     }
 
@@ -260,39 +342,126 @@ impl FolioShell {
             )
     }
 
-    fn render_home_project_card(
+    fn render_home_project_table_row(
         &self,
         ix: usize,
         path: &std::path::Path,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
+        let (title, format_label, pages_label, modified_label) =
+            format_project_row_meta(path, self.project_snapshots.get(path));
+        let display_path = path.display().to_string();
         let is_selected = self.home_selected_project.as_deref() == Some(path);
-        let header = Self::render_home_project_card_header(ix, path, is_selected, cx);
-        let status_label = if is_selected && self.agent_panel.running {
-            "Running"
-        } else {
-            "Idle"
-        };
+        let path_open = path.to_path_buf();
+        let path_new = path.to_path_buf();
 
-        div()
-            .w_full()
-            .rounded(cx.theme().radius_lg)
-            .border_1()
+        ListItem::new(("home-project-row", ix))
+            .py_2p5()
+            .px_3()
+            .border_b_1()
             .border_color(cx.theme().border)
-            .bg(cx.theme().popover)
-            .overflow_hidden()
-            .v_flex()
-            .child(header)
+            .selected(is_selected)
+            .on_click(cx.listener(move |this, _, _, cx| {
+                this.select_home_project(Some(path_open.clone()), cx);
+                this.home_section = HomeSection::Compose;
+                cx.notify();
+            }))
             .child(
                 div()
-                    .px_3()
-                    .pt_2()
-                    .pb_1()
-                    .text_xs()
-                    .text_color(cx.theme().muted_foreground)
-                    .child(status_label),
+                    .w_full()
+                    .h_flex()
+                    .items_center()
+                    .gap_3()
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .h_flex()
+                            .items_center()
+                            .gap_2p5()
+                            .child(
+                                Icon::new(LucideIcon::FileText)
+                                    .small()
+                                    .text_color(cx.theme().muted_foreground),
+                            )
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .v_flex()
+                                    .child(
+                                        div()
+                                            .truncate()
+                                            .text_sm()
+                                            .font_weight(FontWeight::MEDIUM)
+                                            .text_color(cx.theme().foreground)
+                                            .child(title),
+                                    )
+                                    .child(
+                                        div()
+                                            .truncate()
+                                            .text_xs()
+                                            .text_color(cx.theme().muted_foreground)
+                                            .child(display_path),
+                                    ),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .w(px(130.0))
+                            .flex_shrink_0()
+                            .truncate()
+                            .text_xs()
+                            .text_color(cx.theme().muted_foreground)
+                            .child(format_label),
+                    )
+                    .child(
+                        div()
+                            .w(px(64.0))
+                            .flex_shrink_0()
+                            .text_xs()
+                            .text_color(cx.theme().muted_foreground)
+                            .child(pages_label),
+                    )
+                    .child(
+                        div()
+                            .w(px(90.0))
+                            .flex_shrink_0()
+                            .text_xs()
+                            .text_color(cx.theme().muted_foreground)
+                            .child(modified_label),
+                    )
+                    .child(
+                        div()
+                            .w(px(32.0))
+                            .flex_shrink_0()
+                            .h_flex()
+                            .justify_end()
+                            .child(Self::render_project_row_new_btn(ix, path_new, cx)),
+                    ),
             )
-            .child(self.render_home_project_card_rows(ix, path, cx))
+    }
+
+    fn render_project_row_new_btn(
+        ix: usize,
+        path_new: PathBuf,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        Button::new(("home-proj-row-new", ix))
+            .ghost()
+            .xsmall()
+            .icon(IconName::Plus)
+            .tooltip("New conversation")
+            .on_click(cx.listener(move |this, _, win, cx| {
+                this.select_home_project(Some(path_new.clone()), cx);
+                let kind = this.agent_panel.current_thread().map_or(
+                    folio_agent::infrastructure::threads::ThreadKind::FolioAgent,
+                    |t| t.kind.clone(),
+                );
+                this.start_new_agent_thread_kind(&kind, win, cx);
+                this.home_section = HomeSection::Compose;
+                cx.notify();
+            }))
     }
 
     fn render_project_thumb_box(
@@ -335,208 +504,6 @@ impl FolioShell {
                 )
                 .into_any_element(),
         )
-    }
-
-    fn render_home_project_card_header(
-        ix: usize,
-        path: &std::path::Path,
-        is_selected: bool,
-        cx: &mut Context<Self>,
-    ) -> impl IntoElement + use<> {
-        let name = path.file_name().map_or_else(
-            || path.to_string_lossy().into_owned(),
-            |n| n.to_string_lossy().into_owned(),
-        );
-        let full = path.display().to_string();
-        let path_select = path.to_path_buf();
-        let path_new = path.to_path_buf();
-
-        div()
-            .w_full()
-            .px_3()
-            .py_2p5()
-            .border_b_1()
-            .border_color(cx.theme().border)
-            .h_flex()
-            .items_center()
-            .justify_between()
-            .gap_2()
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .h_flex()
-                    .items_center()
-                    .gap_2()
-                    .child(Icon::new(IconName::FolderOpen).small())
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .v_flex()
-                            .child(
-                                div()
-                                    .h_flex()
-                                    .items_center()
-                                    .gap_2()
-                                    .child(
-                                        div()
-                                            .truncate()
-                                            .text_sm()
-                                            .font_weight(FontWeight::MEDIUM)
-                                            .child(name),
-                                    )
-                                    .when(is_selected, |el| el.child(Badge::new().dot())),
-                            )
-                            .child(
-                                div()
-                                    .truncate()
-                                    .text_xs()
-                                    .text_color(cx.theme().muted_foreground)
-                                    .child(full),
-                            ),
-                    ),
-            )
-            .child(
-                div()
-                    .flex_shrink_0()
-                    .h_flex()
-                    .items_center()
-                    .gap_1()
-                    .child(
-                        Button::new(("home-proj-card-new", ix))
-                            .ghost()
-                            .xsmall()
-                            .icon(IconName::Plus)
-                            .label("New Conversation")
-                            .on_click(cx.listener(move |this, _, win, cx| {
-                                this.select_home_project(Some(path_new.clone()), cx);
-                                let kind = this.agent_panel.current_thread().map_or(
-                                    folio_agent::infrastructure::threads::ThreadKind::FolioAgent,
-                                    |t| t.kind.clone(),
-                                );
-                                this.start_new_agent_thread_kind(&kind, win, cx);
-                                this.home_section = HomeSection::Compose;
-                                cx.notify();
-                            })),
-                    )
-                    .child(
-                        Button::new(("home-proj-card-open", ix))
-                            .outline()
-                            .xsmall()
-                            .label("Open")
-                            .on_click(cx.listener(move |this, _, _, cx| {
-                                this.select_home_project(Some(path_select.clone()), cx);
-                                this.home_section = HomeSection::Compose;
-                                cx.notify();
-                            })),
-                    ),
-            )
-    }
-
-    fn render_home_project_card_rows(
-        &self,
-        ix: usize,
-        path: &std::path::Path,
-        cx: &mut Context<Self>,
-    ) -> impl IntoElement + use<> {
-        const INITIAL_VISIBLE: usize = 5;
-        let active_thread_id = self.agent_panel.current_thread().map(|t| t.id.as_str());
-        let threads: Vec<_> = self
-            .agent_panel
-            .thread_store
-            .threads
-            .iter()
-            .filter(|t| t.workspace_root == path)
-            .collect();
-        let total = threads.len();
-        if total == 0 {
-            return div()
-                .px_3()
-                .pb_2p5()
-                .text_xs()
-                .text_color(cx.theme().muted_foreground)
-                .child("No conversations yet");
-        }
-
-        let expanded = self.home_history_expanded_ws.contains(path);
-        let visible_count = if expanded {
-            total
-        } else {
-            INITIAL_VISIBLE.min(total)
-        };
-        let hidden_count = total.saturating_sub(visible_count);
-        let path_toggle = path.to_path_buf();
-
-        let mut rows = div().w_full().px_1p5().pb_1p5().v_flex().gap_0p5();
-        for (t_ix, thread) in threads.into_iter().take(visible_count).enumerate() {
-            let is_active = active_thread_id == Some(thread.id.as_str());
-            let tid = thread.id.clone();
-            let ws_click = path.to_path_buf();
-            let age = format_relative_age(thread.updated_epoch_secs);
-            rows = rows.child(
-                ListItem::new(("home-proj-thread", ix * 1000 + t_ix))
-                    .rounded(cx.theme().radius)
-                    .selected(is_active)
-                    .on_click(cx.listener(move |this, _, win, cx| {
-                        if this.home_selected_project.as_ref() != Some(&ws_click) {
-                            this.select_home_project(Some(ws_click.clone()), cx);
-                        }
-                        this.select_persisted_agent_thread(&tid, win, cx);
-                        this.home_section = HomeSection::Compose;
-                        cx.notify();
-                    }))
-                    .child(
-                        div()
-                            .w_full()
-                            .h_flex()
-                            .items_center()
-                            .justify_between()
-                            .gap_2()
-                            .child(
-                                div()
-                                    .flex_1()
-                                    .min_w_0()
-                                    .truncate()
-                                    .text_xs()
-                                    .child(thread.title.clone()),
-                            )
-                            .child(
-                                div()
-                                    .flex_shrink_0()
-                                    .text_xs()
-                                    .text_color(cx.theme().muted_foreground)
-                                    .child(age),
-                            ),
-                    ),
-            );
-        }
-
-        if total > INITIAL_VISIBLE {
-            let label = if expanded {
-                "Show Less".to_owned()
-            } else {
-                format!("Show {hidden_count} More")
-            };
-            rows = rows.child(
-                ListItem::new(("home-proj-more", ix))
-                    .rounded(cx.theme().radius)
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        if !this.home_history_expanded_ws.remove(&path_toggle) {
-                            this.home_history_expanded_ws.insert(path_toggle.clone());
-                        }
-                        cx.notify();
-                    }))
-                    .child(
-                        div()
-                            .text_xs()
-                            .text_color(cx.theme().muted_foreground)
-                            .child(label),
-                    ),
-            );
-        }
-
-        rows
     }
 
     pub(super) fn render_home_styles(&self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -681,6 +648,41 @@ fn render_section_row(
                 ),
         )
         .child(Icon::new(if checked { IconName::Check } else { IconName::ChevronRight }).small())
+}
+
+fn format_project_row_meta(
+    path: &std::path::Path,
+    snap: Option<&super::snapshots::ProjectSnapshot>,
+) -> (String, String, String, String) {
+    let folder_name = path.file_name().map_or_else(
+        || path.to_string_lossy().into_owned(),
+        |n| n.to_string_lossy().into_owned(),
+    );
+    let title = snap
+        .and_then(|s| s.title.as_deref())
+        .filter(|t| !t.trim().is_empty())
+        .unwrap_or(&folder_name)
+        .to_owned();
+    let format_label = match (
+        snap.and_then(|s| s.preset.as_deref()),
+        snap.and_then(|s| s.language.as_deref()),
+    ) {
+        (Some(p), Some(l)) => format!("{p}, {l}"),
+        (Some(p), None) => p.to_owned(),
+        (None, Some(l)) => l.to_owned(),
+        (None, None) => "—".to_owned(),
+    };
+    let pages_label = snap
+        .and_then(|s| s.page_count)
+        .map_or_else(|| "—".to_owned(), |n| n.to_string());
+    let modified_label = snap
+        .map(|s| s.updated_epoch_secs)
+        .filter(|t| *t > 0)
+        .map_or_else(
+            || "—".to_owned(),
+            folio_agent::infrastructure::threads::format_relative_age,
+        );
+    (title, format_label, pages_label, modified_label)
 }
 
 fn render_snapshot_pills(

@@ -46,6 +46,8 @@ pub(super) struct AgentUiInputs {
     pub openrouter_key_sub: Subscription,
     pub acp_registry_filter_input: Entity<InputState>,
     pub acp_filter_sub: Subscription,
+    pub home_projects_filter_input: Entity<InputState>,
+    pub home_projects_filter_sub: Subscription,
     pub skills_sh_query_input: Entity<InputState>,
     pub skills_sh_filter_sub: Subscription,
     pub acp_mcp_name_input: Entity<InputState>,
@@ -252,6 +254,10 @@ pub(super) fn init_agent_ui_inputs(
         bind_filter_input("Search ACP agents…", window, cx, |this, val| {
             this.acp_registry_filter = val;
         });
+    let (home_projects_filter_input, home_projects_filter_sub) =
+        bind_filter_input("Buscar proyecto", window, cx, |this, val| {
+            this.home_projects_filter = val;
+        });
     let (skills_sh_query_input, skills_sh_filter_sub) =
         bind_filter_input("Filter skills or search skills.sh…", window, cx, |this, val| {
             this.skills_sh_filter = val;
@@ -270,6 +276,8 @@ pub(super) fn init_agent_ui_inputs(
         openrouter_key_sub,
         acp_registry_filter_input,
         acp_filter_sub,
+        home_projects_filter_input,
+        home_projects_filter_sub,
         skills_sh_query_input,
         skills_sh_filter_sub,
         acp_mcp_name_input: cx.new(|cx| InputState::new(window, cx).placeholder("Name (e.g. docs)")),

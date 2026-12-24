@@ -10,13 +10,15 @@ use gpui_kit::base::StyledExt as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{Editor, Input};
 use gpui_kit::component::resizable::{h_resizable, resizable_panel};
+use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::spinner::Spinner;
 use gpui_kit::component::tab::{Tab, TabBar};
 use gpui_kit::component::tag::Tag;
 use gpui_kit::component::{ActiveTheme as _, Disableable as _, Icon, Sizable as _};
 use gpui_kit::gpui::{
-    AnyElement, ClipboardItem, Context, FontWeight, IntoElement, ObjectFit, ParentElement as _,
-    SharedString, Styled as _, StyledImage as _, Window, div, img, px, relative,
+    AnyElement, ClipboardItem, Context, FontWeight, InteractiveElement as _, IntoElement,
+    ObjectFit, ParentElement as _, SharedString, Styled as _, StyledImage as _, Window, div, img,
+    px, relative,
 };
 
 use crate::shell::FolioShell;
@@ -102,6 +104,12 @@ impl KrokiOutputFormat {
     }
 }
 
+struct KrokiRenderOutput {
+    path: PathBuf,
+    dims: Option<(f32, f32)>,
+    bytes: Vec<u8>,
+}
+
 impl FolioShell {
     /// Opens the Kroki-powered Diagrams Studio view.
     pub(crate) fn open_diagrams_studio(&mut self, cx: &mut Context<Self>) {
@@ -145,7 +153,7 @@ impl FolioShell {
 
         let ext = fmt_slug.to_owned();
         cx.spawn(async move |this, cx| {
-            let result: Result<(PathBuf, Vec<u8>), String> = cx
+            let result: Result<KrokiRenderOutput, String> = cx
                 .background_executor()
                 .spawn(async move {
                     let client = reqwest::blocking::Client::builder()
@@ -174,15 +182,17 @@ impl FolioShell {
                         .join(format!("folio-kroki-{}-{stamp}.{ext}", std::process::id()));
                     std::fs::write(&temp_path, &bytes)
                         .map_err(|e| format!("Failed writing preview file: {e}"))?;
-                    Ok((temp_path, bytes))
+                    let dims = detect_diagram_dimensions(&temp_path, &bytes, &ext);
+                    Ok(KrokiRenderOutput { path: temp_path, dims, bytes })
                 })
                 .await;
 
             let _ = this.update(cx, |shell, cx| {
                 shell.diagrams_rendering = false;
                 match result {
-                    Ok((path, bytes)) => {
+                    Ok(KrokiRenderOutput { path, dims, bytes }) => {
                         shell.diagrams_preview_path = Some(path);
+                        shell.diagrams_preview_dims = dims;
                         shell.diagrams_preview_bytes = Some(bytes);
                         shell.diagrams_error = None;
                     }
@@ -415,6 +425,7 @@ impl FolioShell {
             .child(editor)
     }
 
+    #[expect(clippy::too_many_lines)]
     fn render_diagrams_preview_pane(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let body: AnyElement = if self.diagrams_rendering {
             div()
@@ -452,8 +463,11 @@ impl FolioShell {
                 )
                 .into_any_element()
         } else if let Some(ref path) = self.diagrams_preview_path {
+            let (disp_w, disp_h) = fit_diagram_box(self.diagrams_preview_dims, 640.0, 520.0);
             div()
+                .id("diagrams-preview-scroll")
                 .size_full()
+                .overflow_y_scrollbar()
                 .p_6()
                 .flex()
                 .items_center()
@@ -466,10 +480,11 @@ impl FolioShell {
                         .border_color(cx.theme().border)
                         .bg(gpui_kit::gpui::rgb(0x00FF_FFFF))
                         .shadow_sm()
+                        .overflow_hidden()
                         .child(
                             img(path.clone())
-                                .max_w(px(640.0))
-                                .max_h(px(520.0))
+                                .w(px(disp_w))
+                                .h(px(disp_h))
                                 .object_fit(ObjectFit::Contain),
                         ),
                 )
@@ -516,6 +531,42 @@ impl FolioShell {
             }))
             .child(div().flex_1().min_h_0().w_full().child(body))
     }
+}
+
+fn detect_diagram_dimensions(
+    path: &std::path::Path,
+    bytes: &[u8],
+    ext: &str,
+) -> Option<(f32, f32)> {
+    if ext == "svg"
+        && let Ok(text) = std::str::from_utf8(bytes)
+        && let Some(idx) = text.find("viewBox=\"")
+    {
+        let rest = &text[idx + 9..];
+        if let Some(end) = rest.find('"') {
+            let nums: Vec<f32> = rest[..end]
+                .split(|c: char| c.is_whitespace() || c == ',')
+                .filter(|s| !s.is_empty())
+                .filter_map(|s| s.parse::<f32>().ok())
+                .collect();
+            if nums.len() == 4 && nums[2] > 0.0 && nums[3] > 0.0 {
+                return Some((nums[2], nums[3]));
+            }
+        }
+    }
+    #[expect(clippy::cast_precision_loss)]
+    imagesize::size(path)
+        .ok()
+        .filter(|d| d.width > 0 && d.height > 0)
+        .map(|d| (d.width as f32, d.height as f32))
+}
+
+fn fit_diagram_box(dims: Option<(f32, f32)>, max_w: f32, max_h: f32) -> (f32, f32) {
+    let Some((w, h)) = dims.filter(|(w, h)| *w > 0.0 && *h > 0.0) else {
+        return (max_w, max_h * 0.8);
+    };
+    let scale = (max_w / w).min(max_h / h).min(1.5);
+    ((w * scale).round().max(120.0), (h * scale).round().max(80.0))
 }
 
 fn sanitize_diagram_stem(raw: &str) -> String {

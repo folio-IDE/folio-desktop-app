@@ -161,6 +161,7 @@ impl FolioShell {
             diagrams_filename_input: agent.diagrams_filename_input,
             diagrams_endpoint_input: agent.diagrams_endpoint_input,
             diagrams_preview_path: None,
+            diagrams_preview_dims: None,
             diagrams_preview_bytes: None,
             diagrams_rendering: false,
             diagrams_error: None,

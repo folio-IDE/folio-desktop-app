@@ -284,6 +284,13 @@ pub(super) fn render_chat_entry(
             } else {
                 summary.clone()
             };
+            let is_multiline = display_detail.contains('\n');
+            let first_line = display_detail
+                .lines()
+                .map(str::trim)
+                .find(|l| !l.is_empty())
+                .unwrap_or("Command")
+                .to_owned();
             let status_el: gpui_kit::AnyElement = match ok {
                 None => ShimmerText::new("Running")
                     .id(ElementId::Name(format!("agent-tool-run-{idx}").into()))
@@ -297,6 +304,8 @@ pub(super) fn render_chat_entry(
                     .into_any_element(),
             };
             let expand_cb = Rc::clone(on_toggle_expand);
+            let copy_cb = Rc::clone(on_copy);
+            let detail_for_copy = display_detail.clone();
             let diff_stats = diff.as_ref().map(|(_, before, after)| {
                 let b_lines = before.lines().count();
                 let a_lines = after.lines().count();
@@ -315,15 +324,38 @@ pub(super) fn render_chat_entry(
                         cb(rel.clone(), before.clone(), after.clone(), win, app);
                     })
             });
+            let copy_btn = is_multiline.then(|| {
+                Button::new(ElementId::Name(format!("agent-tool-copy-{idx}").into()))
+                    .ghost()
+                    .xsmall()
+                    .icon(LucideIcon::Copy)
+                    .tooltip("Copy script")
+                    .on_click(move |_, win, app| {
+                        copy_cb(detail_for_copy.clone(), win, app);
+                    })
+            });
+            let code_lang = if first_line.contains("python") {
+                "python"
+            } else {
+                "bash"
+            };
+            let code_md = is_multiline
+                .then(|| format!("```{code_lang}\n{}\n```", display_detail.trim()));
             div()
                 .id(ElementId::Name(format!("agent-msg-{idx}").into()))
                 .w_full()
                 .v_flex()
-                .gap_1()
+                .gap_1p5()
                 .px_2()
                 .py_1()
+                .when(is_multiline, |el| {
+                    el.py_1p5()
+                        .border_1()
+                        .border_color(cx.theme().border.opacity(0.6))
+                        .bg(cx.theme().background.opacity(0.5))
+                })
                 .rounded(cx.theme().radius)
-                .when(ok.is_none() || *expanded, |el| {
+                .when(!is_multiline && (ok.is_none() || *expanded), |el| {
                     el.border_1().border_color(if ok.is_none() {
                         cx.theme().primary.opacity(0.35)
                     } else {
@@ -355,14 +387,18 @@ pub(super) fn render_chat_entry(
                                     cx.theme().muted_foreground
                                 })
                                 .child(div().flex_shrink_0().child(status_icon))
-                                .child(div().flex_1().min_w_0().truncate().child(display_detail)),
+                                .child(div().flex_1().min_w_0().truncate().child(if is_multiline {
+                                    first_line
+                                } else {
+                                    display_detail
+                                })),
                         )
                         .child(
                             div()
                                 .flex_shrink_0()
                                 .h_flex()
                                 .items_center()
-                                .gap_1p5()
+                                .gap_1()
                                 .when_some(diff_stats, |el, stats| {
                                     el.child(
                                         div()
@@ -372,11 +408,32 @@ pub(super) fn render_chat_entry(
                                     )
                                 })
                                 .children(diff_btn)
+                                .children(copy_btn)
                                 .when(ok.is_none() || *ok == Some(false), |el| {
                                     el.child(status_el)
                                 }),
                         ),
                 )
+                .when_some(code_md, |el, md| {
+                    el.child(
+                        div()
+                            .id(ElementId::Name(format!("agent-tool-code-{idx}").into()))
+                            .w_full()
+                            .max_h(px(220.0))
+                            .overflow_y_scrollbar()
+                            .p_2()
+                            .rounded(cx.theme().radius)
+                            .bg(cx.theme().secondary.opacity(0.35))
+                            .text_xs()
+                            .child(
+                                TextView::markdown(
+                                    ElementId::Name(format!("agent-tool-code-md-{idx}").into()),
+                                    SharedString::from(md),
+                                )
+                                .selectable(true),
+                            ),
+                    )
+                })
                 .children((*expanded && !output.is_empty()).then(|| {
                     div()
                         .id(ElementId::Name(format!("agent-tool-out-{idx}").into()))

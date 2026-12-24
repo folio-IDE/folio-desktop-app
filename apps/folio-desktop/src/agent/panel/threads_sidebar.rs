@@ -405,6 +405,7 @@ pub(super) fn render_work_group(
     on_toggle_group: &Rc<AgentArgCb<usize>>,
     on_open_diff: &Rc<AgentDiffCb>,
     on_toggle_expand: &Rc<AgentArgCb<usize>>,
+    on_copy: &Rc<AgentArgCb<String>>,
     cx: &App,
 ) -> gpui_kit::AnyElement {
     let active_tool = entries.iter().rev().find_map(|e| match e {
@@ -478,7 +479,7 @@ pub(super) fn render_work_group(
                 None,
                 on_open_diff,
                 on_toggle_expand,
-                &Rc::new(Box::new(|_, _, _| {})),
+                on_copy,
                 cx,
             ));
         }

@@ -454,6 +454,7 @@ pub fn render_agent_feed_scroller<V: 'static>(
                 &toggle_work_group,
                 &open_diff,
                 &toggle_expand,
+                &copy_text,
                 app,
             ),
             AgentFeedRow::Entry { idx, entry } => render_chat_entry(

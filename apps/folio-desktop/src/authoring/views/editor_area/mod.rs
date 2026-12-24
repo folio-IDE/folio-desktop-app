@@ -1,8 +1,13 @@
 //! Presentation views for the Authoring bounded context.
 
 
+mod assets_catalog;
 mod document_viewer;
 mod pdf_studio_host;
+
+pub(crate) use self::assets_catalog::{
+    AssetCatalogItem, AssetsFormatFilter, scan_workspace_assets,
+};
 use crate::authoring::pane_tree::PaneTab;
 use crate::authoring::preview::render_preview_pane;
 use crate::avatars::{AvatarEntry, normalize_email};
@@ -30,6 +35,12 @@ impl FolioShell {
             return crate::shell::render::home::motion::section_fade_in(
                 "ide-view-settings",
                 self.render_settings_view(cx),
+            );
+        }
+        if self.assets_catalog_open {
+            return crate::shell::render::home::motion::section_fade_in(
+                "ide-view-assets",
+                self.render_assets_catalog(window, cx),
             );
         }
         if self.doc_viewer_open {

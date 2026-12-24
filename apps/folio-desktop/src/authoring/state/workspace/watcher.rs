@@ -93,6 +93,7 @@ impl FolioShell {
 
         if needs_tree_refresh {
             self.sync_explorer_tree(cx);
+            self.refresh_assets_catalog_if_open();
         }
         let has_preview_tab = self.pane_tree.pane_ids().into_iter().any(|pid| {
             self.pane_tree

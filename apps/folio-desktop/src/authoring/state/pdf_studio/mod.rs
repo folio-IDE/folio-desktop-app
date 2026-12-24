@@ -94,6 +94,7 @@ impl FolioShell {
             return;
         }
         self.doc_viewer_open = false;
+        self.assets_catalog_open = false;
         self.pdf_studio.open = true;
         self.pdf_studio.status_note = None;
         self.settings_open = false;

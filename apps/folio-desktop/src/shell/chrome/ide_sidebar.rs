@@ -1,6 +1,6 @@
 //! Document-centric IDE sidebar header, section navigation, and footer.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use folio_settings::i18n::LocalizedMessage;
 use folio_settings::i18n::locales::keys;
@@ -36,7 +36,7 @@ impl FolioShell {
                 .filter(|l| l.trim_start().starts_with('@'))
                 .count()
         });
-        let assets = count_files_in_dir(&root.join("assets"));
+        let assets = crate::authoring::views::editor_area::scan_workspace_assets(root).len();
         let diagrams = count_diagram_files(root);
         IdeProjectCounts {
             bib_entries,
@@ -149,9 +149,13 @@ impl FolioShell {
         let in_bib = Path::new(&active_rel)
             .extension()
             .is_some_and(|ext| ext.eq_ignore_ascii_case("bib"));
-        let in_style = !self.settings_open && (self.pdf_studio.open || active_rel.ends_with("style.typ"));
-        let in_proj_cfg = active_rel == ".folio/config.toml" || active_rel == "doc.toml";
-        let in_doc = !self.settings_open && self.doc_viewer_open;
+        let in_style = !self.settings_open
+            && !self.assets_catalog_open
+            && (self.pdf_studio.open || active_rel.ends_with("style.typ"));
+        let in_proj_cfg = !self.assets_catalog_open
+            && (active_rel == ".folio/config.toml" || active_rel == "doc.toml");
+        let in_doc = !self.settings_open && !self.assets_catalog_open && self.doc_viewer_open;
+        let in_assets = !self.settings_open && self.assets_catalog_open;
 
         div()
             .w_full()
@@ -190,11 +194,9 @@ impl FolioShell {
                 Icon::new(LucideIcon::Image),
                 self.t(&LocalizedMessage::new(keys::IDE_NAV_ASSETS)),
                 (counts.assets > 0).then_some(counts.assets),
-                false,
+                in_assets,
                 cx.listener(|this, _, _, cx| {
-                    this.expanded_dirs.insert(PathBuf::from("assets"));
-                    this.sync_explorer_tree(cx);
-                    cx.notify();
+                    this.open_assets_catalog(cx);
                 }),
                 cx,
             ))
@@ -292,6 +294,7 @@ impl FolioShell {
             .is_some_and(|ws| ws.root().join(rel).exists());
         if exists {
             self.settings_open = false;
+            self.assets_catalog_open = false;
             self.doc_viewer_open = false;
             self.pdf_studio.open = false;
             self.open_document_path(rel, window, cx);
@@ -356,15 +359,6 @@ fn render_ide_nav_row(
                         .child(n.to_string())
                 })),
         )
-}
-
-fn count_files_in_dir(dir: &Path) -> usize {
-    std::fs::read_dir(dir).map_or(0, |entries| {
-        entries
-            .flatten()
-            .filter(|e| e.path().is_file())
-            .count()
-    })
 }
 
 fn count_diagram_files(root: &Path) -> usize {

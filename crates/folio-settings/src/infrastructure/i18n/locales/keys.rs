@@ -756,3 +756,17 @@ pub const IDE_VIEWER_TAB_OUTLINE: MessageKey = MessageKey::from_static("ide.view
 /// IDE Document Viewer empty outline hint.
 pub const IDE_VIEWER_OUTLINE_EMPTY: MessageKey =
     MessageKey::from_static("ide.viewer.outline_empty");
+/// IDE Assets Catalog: search placeholder.
+pub const IDE_ASSETS_SEARCH: MessageKey = MessageKey::from_static("ide.assets.search");
+/// IDE Assets Catalog: filter All.
+pub const IDE_ASSETS_FILTER_ALL: MessageKey = MessageKey::from_static("ide.assets.filter_all");
+/// IDE Assets Catalog: filter Raster.
+pub const IDE_ASSETS_FILTER_RASTER: MessageKey =
+    MessageKey::from_static("ide.assets.filter_raster");
+/// IDE Assets Catalog: filter Vector.
+pub const IDE_ASSETS_FILTER_VECTOR: MessageKey =
+    MessageKey::from_static("ide.assets.filter_vector");
+/// IDE Assets Catalog: empty state.
+pub const IDE_ASSETS_EMPTY: MessageKey = MessageKey::from_static("ide.assets.empty");
+/// IDE Assets Catalog: copy relative path tooltip/label.
+pub const IDE_ASSETS_COPY_PATH: MessageKey = MessageKey::from_static("ide.assets.copy_path");

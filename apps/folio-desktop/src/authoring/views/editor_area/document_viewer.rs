@@ -34,6 +34,7 @@ impl FolioShell {
             return;
         }
         self.doc_viewer_open = true;
+        self.assets_catalog_open = false;
         self.doc_viewer_active_page = 0;
         self.pdf_studio.open = false;
         self.settings_open = false;

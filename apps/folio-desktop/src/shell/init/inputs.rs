@@ -48,6 +48,8 @@ pub(super) struct AgentUiInputs {
     pub acp_filter_sub: Subscription,
     pub home_projects_filter_input: Entity<InputState>,
     pub home_projects_filter_sub: Subscription,
+    pub assets_filter_input: Entity<InputState>,
+    pub assets_filter_sub: Subscription,
     pub skills_sh_query_input: Entity<InputState>,
     pub skills_sh_filter_sub: Subscription,
     pub acp_mcp_name_input: Entity<InputState>,
@@ -181,6 +183,7 @@ pub(super) fn init_shell_ui_inputs(
     }
 }
 
+#[expect(clippy::too_many_lines)]
 pub(super) fn init_agent_ui_inputs(
     config: &FolioConfig,
     window: &mut Window,
@@ -258,6 +261,10 @@ pub(super) fn init_agent_ui_inputs(
         bind_filter_input("Buscar proyecto", window, cx, |this, val| {
             this.home_projects_filter = val;
         });
+    let (assets_filter_input, assets_filter_sub) =
+        bind_filter_input("Filter images...", window, cx, |this, val| {
+            this.assets_filter = val;
+        });
     let (skills_sh_query_input, skills_sh_filter_sub) =
         bind_filter_input("Filter skills or search skills.sh…", window, cx, |this, val| {
             this.skills_sh_filter = val;
@@ -278,6 +285,8 @@ pub(super) fn init_agent_ui_inputs(
         acp_filter_sub,
         home_projects_filter_input,
         home_projects_filter_sub,
+        assets_filter_input,
+        assets_filter_sub,
         skills_sh_query_input,
         skills_sh_filter_sub,
         acp_mcp_name_input: cx.new(|cx| InputState::new(window, cx).placeholder("Name (e.g. docs)")),

@@ -1,5 +1,5 @@
 //! Presentation views for the Authoring bounded context.
 
-mod editor_area;
+pub(crate) mod editor_area;
 mod panes;
 mod tree_search;

@@ -2113,6 +2113,7 @@ dependencies = [
  "serde",
  "serde_json",
  "thiserror 2.0.21",
+ "tokio",
 ]
 
 [[package]]
@@ -2139,6 +2140,7 @@ version = "0.2.2"
 dependencies = [
  "alacritty_terminal",
  "arborium-typst",
+ "base64 0.22.1",
  "cpal",
  "crabmaid",
  "dirs 7.0.0",
@@ -2158,9 +2160,11 @@ dependencies = [
  "portable-pty",
  "reqwest",
  "rodio",
+ "serde",
  "serde_json",
  "sha2",
  "tokio",
+ "toml 1.2.3+spec-1.1.0",
  "winresource",
 ]
 
@@ -2200,6 +2204,7 @@ version = "0.2.2"
 dependencies = [
  "dirs 7.0.0",
  "folio-kernel",
+ "rust-i18n",
  "serde",
  "thiserror 2.0.21",
  "toml 1.2.3+spec-1.1.0",

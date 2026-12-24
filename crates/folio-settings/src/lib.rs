@@ -11,4 +11,7 @@ pub mod domain;
 pub mod infrastructure;
 pub mod presentation;
 
+rust_i18n::i18n!("locales", fallback = "en");
+
 pub use infrastructure::{config, i18n};
+pub use rust_i18n::{locale as active_locale, set_locale};

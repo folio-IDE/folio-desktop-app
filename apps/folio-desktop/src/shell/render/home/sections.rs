@@ -73,13 +73,28 @@ impl FolioShell {
         let name_value = self.new_project_name_input.read(cx).value().to_string();
         let labels = NewProjectLabels {
             title: self.t(&LocalizedMessage::new(keys::PROJECT_NEW_TITLE)),
+            subtitle: self.t(&LocalizedMessage::new(keys::PROJECT_NEW_SUBTITLE)),
             name_label: self.t(&LocalizedMessage::new(keys::PROJECT_NEW_NAME)),
             location_label: self.t(&LocalizedMessage::new(keys::PROJECT_NEW_LOCATION)),
             browse_label: self.t(&LocalizedMessage::new(keys::PROJECT_NEW_BROWSE)),
+            format_label: self.t(&LocalizedMessage::new(keys::PROJECT_NEW_FORMAT_LABEL)),
+            style_pack_label: self.t(&LocalizedMessage::new(keys::PROJECT_NEW_STYLE_PACK_LABEL)),
+            language_label: self.t(&LocalizedMessage::new(keys::PROJECT_NEW_LANGUAGE_LABEL)),
+            structure_label: self.t(&LocalizedMessage::new(keys::PROJECT_NEW_STRUCTURE_LABEL)),
             preview_label: self.t(&LocalizedMessage::new(keys::PROJECT_NEW_PREVIEW)),
+            preview_hint: self.t(&LocalizedMessage::new(keys::PROJECT_NEW_PREVIEW_HINT)),
             init_git_label: self.t(&LocalizedMessage::new(keys::PROJECT_NEW_INIT_GIT)),
+            git_desc: self.t(&LocalizedMessage::new(keys::PROJECT_NEW_GIT_DESC)),
             create_label: self.t(&LocalizedMessage::new(keys::PROJECT_NEW_CREATE)),
             cancel_label: self.t(&LocalizedMessage::new(keys::PROJECT_NEW_CANCEL)),
+            arch_hybrid_title: self.t(&LocalizedMessage::new(keys::PROJECT_NEW_ARCH_HYBRID_TITLE)),
+            arch_hybrid_desc: self.t(&LocalizedMessage::new(keys::PROJECT_NEW_ARCH_HYBRID_DESC)),
+            arch_native_title: self.t(&LocalizedMessage::new(keys::PROJECT_NEW_ARCH_NATIVE_TITLE)),
+            arch_native_desc: self.t(&LocalizedMessage::new(keys::PROJECT_NEW_ARCH_NATIVE_DESC)),
+            arch_dual_title: self.t(&LocalizedMessage::new(keys::PROJECT_NEW_ARCH_DUAL_TITLE)),
+            arch_dual_desc: self.t(&LocalizedMessage::new(keys::PROJECT_NEW_ARCH_DUAL_DESC)),
+            layout_academic_desc: self.t(&LocalizedMessage::new(keys::PROJECT_NEW_LAYOUT_ACADEMIC_DESC)),
+            layout_simple_desc: self.t(&LocalizedMessage::new(keys::PROJECT_NEW_LAYOUT_SIMPLE_DESC)),
         };
 
         let view_state = NewProjectViewState {
@@ -93,7 +108,6 @@ impl FolioShell {
             layout: self.new_project_layout,
             init_git: self.new_project_init_git,
             preview_tree: &self.new_project_preview_tree,
-            is_es: self.locale == UiLocale::Spanish,
             error: self.new_project_error.as_deref(),
         };
 
@@ -152,10 +166,30 @@ impl FolioShell {
     }
 
     pub(crate) fn sync_new_project_preview_tree(&mut self, cx: &mut Context<Self>) {
+        let preview_labels = crate::authoring::new_project_modal::NewProjectPreviewLabels {
+            front_matter: self.t(&LocalizedMessage::new(keys::PROJECT_NEW_TREE_FRONT_MATTER)),
+            cover_page: self.t(&LocalizedMessage::new(keys::PROJECT_NEW_TREE_COVER_PAGE)),
+            chapters_per_file: self.t(&LocalizedMessage::new(keys::PROJECT_NEW_TREE_CHAPTERS_PER_FILE)),
+            intro: self.t(&LocalizedMessage::new(keys::PROJECT_NEW_TREE_INTRO)),
+            methods: self.t(&LocalizedMessage::new(keys::PROJECT_NEW_TREE_METHODS)),
+            markdown_doc: self.t(&LocalizedMessage::new(keys::PROJECT_NEW_TREE_MARKDOWN_DOC)),
+            main_doc: self.t(&LocalizedMessage::new(keys::PROJECT_NEW_TREE_MAIN_DOC)),
+            centralized_styling: self.t(&LocalizedMessage::new(keys::PROJECT_NEW_TREE_CENTRALIZED_STYLING)),
+            typst_styles: self.t(&LocalizedMessage::new(keys::PROJECT_NEW_TREE_TYPST_STYLES)),
+            images_diagrams: self.t(&LocalizedMessage::new(keys::PROJECT_NEW_TREE_IMAGES_DIAGRAMS)),
+            bibliography: self.t(&LocalizedMessage::new(keys::PROJECT_NEW_TREE_BIBLIOGRAPHY)),
+            project_settings: self.t(&LocalizedMessage::new(keys::PROJECT_NEW_TREE_PROJECT_SETTINGS)),
+            typst_chapters: self.t(&LocalizedMessage::new(keys::PROJECT_NEW_TREE_TYPST_CHAPTERS)),
+            markdown_content: self.t(&LocalizedMessage::new(keys::PROJECT_NEW_TREE_MARKDOWN_CONTENT)),
+            markdown_entry: self.t(&LocalizedMessage::new(keys::PROJECT_NEW_TREE_MARKDOWN_ENTRY)),
+            print_edition: self.t(&LocalizedMessage::new(keys::PROJECT_NEW_TREE_PRINT_EDITION)),
+            typst_entry: self.t(&LocalizedMessage::new(keys::PROJECT_NEW_TREE_TYPST_ENTRY)),
+            shared_assets: self.t(&LocalizedMessage::new(keys::PROJECT_NEW_TREE_SHARED_ASSETS)),
+        };
         let items = crate::authoring::new_project_modal::build_new_project_preview_items(
             self.new_project_architecture,
             self.new_project_layout,
-            self.locale == UiLocale::Spanish,
+            &preview_labels,
         );
         self.new_project_preview_tree.update(cx, |tree_state, cx| {
             tree_state.set_items(items, cx);
@@ -192,7 +226,6 @@ impl FolioShell {
             .cloned()
             .collect();
 
-        let is_es = self.locale == UiLocale::Spanish;
         let table_header = div()
             .w_full()
             .h_flex()
@@ -205,7 +238,7 @@ impl FolioShell {
                     .text_sm()
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(cx.theme().foreground)
-                    .child(if is_es { "Todos los proyectos" } else { "All projects" }),
+                    .child(self.t(&LocalizedMessage::new(keys::HOME_PROJECTS_ALL_TITLE))),
             )
             .child(
                 div().w(px(220.0)).child(
@@ -226,10 +259,30 @@ impl FolioShell {
             .gap_3()
             .text_xs()
             .text_color(cx.theme().muted_foreground)
-            .child(div().flex_1().min_w_0().child(if is_es { "Nombre" } else { "Name" }))
-            .child(div().w(px(130.0)).flex_shrink_0().child(if is_es { "Formato" } else { "Format" }))
-            .child(div().w(px(64.0)).flex_shrink_0().child(if is_es { "Páginas" } else { "Pages" }))
-            .child(div().w(px(90.0)).flex_shrink_0().child(if is_es { "Modificado" } else { "Modified" }))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .child(self.t(&LocalizedMessage::new(keys::HOME_PROJECTS_COL_NAME))),
+            )
+            .child(
+                div()
+                    .w(px(130.0))
+                    .flex_shrink_0()
+                    .child(self.t(&LocalizedMessage::new(keys::HOME_PROJECTS_COL_FORMAT))),
+            )
+            .child(
+                div()
+                    .w(px(64.0))
+                    .flex_shrink_0()
+                    .child(self.t(&LocalizedMessage::new(keys::HOME_PROJECTS_COL_PAGES))),
+            )
+            .child(
+                div()
+                    .w(px(90.0))
+                    .flex_shrink_0()
+                    .child(self.t(&LocalizedMessage::new(keys::HOME_PROJECTS_COL_MODIFIED))),
+            )
             .child(div().w(px(32.0)).flex_shrink_0());
 
         let empty_msg = empty.to_owned();
@@ -371,8 +424,20 @@ impl FolioShell {
         let subtitle = snap
             .and_then(|s| s.last_file.as_deref())
             .map_or_else(|| path.display().to_string(), str::to_owned);
-        let is_es = self.locale == UiLocale::Spanish;
-        let pills = render_snapshot_pills(snap, is_es);
+        let pages_label = snap.and_then(|s| s.page_count).map(|n| {
+            self.t(
+                &LocalizedMessage::new(keys::HOME_PROJECTS_PAGES_PILL)
+                    .with_plural_count(i64::try_from(n).unwrap_or(i64::MAX))
+                    .with_arg("count", n.to_string()),
+            )
+        });
+        let diag_count = snap.map_or(0, |s| s.diagnostics_count);
+        let diag_label = self.t(
+            &LocalizedMessage::new(keys::HOME_PROJECTS_ISSUES_PILL)
+                .with_plural_count(i64::try_from(diag_count).unwrap_or(i64::MAX))
+                .with_arg("count", diag_count.to_string()),
+        );
+        let pills = render_snapshot_pills(snap, pages_label, diag_label);
         let thumb_el = self.render_project_thumb_box(path, cx);
         let path_open = path.to_path_buf();
 
@@ -405,11 +470,7 @@ impl FolioShell {
                                 div()
                                     .text_xs()
                                     .text_color(cx.theme().muted_foreground)
-                                    .child(if is_es {
-                                        "Continúa donde lo dejaste"
-                                    } else {
-                                        "Continue where you left off"
-                                    }),
+                                    .child(self.t(&LocalizedMessage::new(keys::HOME_PROJECTS_CONTINUE))),
                             )
                             .child(
                                 div()
@@ -433,7 +494,7 @@ impl FolioShell {
                 Button::new("home-featured-open")
                     .outline()
                     .small()
-                    .label(if is_es { "Abrir" } else { "Open" })
+                    .label(self.t(&LocalizedMessage::new(keys::HOME_PROJECTS_OPEN)))
                     .on_click(cx.listener(move |this, _, win, cx| {
                         this.select_home_project(Some(path_open.clone()), cx);
                         this.open_home_project_in_editor(win, cx);
@@ -786,7 +847,8 @@ fn format_project_row_meta(
 
 fn render_snapshot_pills(
     snap: Option<&super::snapshots::ProjectSnapshot>,
-    is_es: bool,
+    pages_label: Option<SharedString>,
+    diag_label: SharedString,
 ) -> impl IntoElement + use<> {
     let preset_lang = match (
         snap.and_then(|s| s.preset.as_deref()),
@@ -797,23 +859,7 @@ fn render_snapshot_pills(
         (None, Some(l)) => Some(l.to_owned()),
         (None, None) => None,
     };
-    let pages_label = snap.and_then(|s| s.page_count).map(|n| {
-        if is_es {
-            if n == 1 { "1 página".to_owned() } else { format!("{n} páginas") }
-        } else if n == 1 {
-            "1 page".to_owned()
-        } else {
-            format!("{n} pages")
-        }
-    });
     let diag_count = snap.map_or(0, |s| s.diagnostics_count);
-    let diag_label = if is_es {
-        if diag_count == 1 { "1 problema".to_owned() } else { format!("{diag_count} problemas") }
-    } else if diag_count == 1 {
-        "1 issue".to_owned()
-    } else {
-        format!("{diag_count} issues")
-    };
 
     div()
         .pt_1()

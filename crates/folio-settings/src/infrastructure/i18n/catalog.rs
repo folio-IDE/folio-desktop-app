@@ -80,7 +80,7 @@ pub trait MessageCatalog: Send + Sync {
     fn locale(&self) -> &LocaleId;
 
     /// Looks up a raw template for the given semantic key and optional plural count.
-    fn lookup(&self, key: &str, plural_count: Option<i64>) -> Option<&str>;
+    fn lookup(&self, key: &str, plural_count: Option<i64>) -> Option<Cow<'_, str>>;
 }
 
 /// An in-memory [`MessageCatalog`] backed by a map of semantic keys to templates.
@@ -136,10 +136,10 @@ impl MessageCatalog for InMemoryCatalog {
         &self.locale
     }
 
-    fn lookup(&self, key: &str, plural_count: Option<i64>) -> Option<&str> {
+    fn lookup(&self, key: &str, plural_count: Option<i64>) -> Option<Cow<'_, str>> {
         self.entries
             .get(key)
-            .map(|entry| entry.select(plural_count))
+            .map(|entry| Cow::Borrowed(entry.select(plural_count)))
     }
 }
 
@@ -178,7 +178,7 @@ impl<'a> Translator<'a> {
             .or_else(|| self.fallback.and_then(|fb| fb.lookup(key, count)));
 
         match template {
-            Some(tpl) => interpolate(tpl, message.args()),
+            Some(tpl) => interpolate(&tpl, message.args()),
             None => key.to_owned(),
         }
     }

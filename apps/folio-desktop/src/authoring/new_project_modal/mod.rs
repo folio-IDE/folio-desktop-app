@@ -35,20 +35,90 @@ pub type ProjectLayoutCb = Box<dyn Fn(ProjectLayout, &mut Window, &mut App) + 's
 pub struct NewProjectLabels {
     /// Page title.
     pub title: SharedString,
+    /// Page subtitle.
+    pub subtitle: SharedString,
     /// Project name label.
     pub name_label: SharedString,
     /// Parent directory label.
     pub location_label: SharedString,
     /// Browse folder button label.
     pub browse_label: SharedString,
+    /// Format section label.
+    pub format_label: SharedString,
+    /// Style pack section label.
+    pub style_pack_label: SharedString,
+    /// Language section label.
+    pub language_label: SharedString,
+    /// Structure section label.
+    pub structure_label: SharedString,
     /// Structure preview section label.
     pub preview_label: SharedString,
+    /// Preview footer hint.
+    pub preview_hint: SharedString,
     /// Initialize Git repository toggle label.
     pub init_git_label: SharedString,
+    /// Initialize Git repository description.
+    pub git_desc: SharedString,
     /// Create button label.
     pub create_label: SharedString,
     /// Cancel button label.
     pub cancel_label: SharedString,
+    /// Architecture title: Hybrid (`Pandoc + Typst`).
+    pub arch_hybrid_title: SharedString,
+    /// Architecture description: Hybrid.
+    pub arch_hybrid_desc: SharedString,
+    /// Architecture title: Native Typst.
+    pub arch_native_title: SharedString,
+    /// Architecture description: Native Typst.
+    pub arch_native_desc: SharedString,
+    /// Architecture title: Dual.
+    pub arch_dual_title: SharedString,
+    /// Architecture description: Dual.
+    pub arch_dual_desc: SharedString,
+    /// Layout description: Academic.
+    pub layout_academic_desc: SharedString,
+    /// Layout description: Simple.
+    pub layout_simple_desc: SharedString,
+}
+
+/// Localized descriptions for the New Project structure preview tree.
+pub struct NewProjectPreviewLabels {
+    /// `front-matter/` description.
+    pub front_matter: SharedString,
+    /// Cover page file description.
+    pub cover_page: SharedString,
+    /// `content/` (academic) description.
+    pub chapters_per_file: SharedString,
+    /// Intro chapter description.
+    pub intro: SharedString,
+    /// Methods chapter description.
+    pub methods: SharedString,
+    /// `content/` (simple) description.
+    pub markdown_doc: SharedString,
+    /// Main document description.
+    pub main_doc: SharedString,
+    /// `templates/` description.
+    pub centralized_styling: SharedString,
+    /// `style.typ` description.
+    pub typst_styles: SharedString,
+    /// `assets/` description.
+    pub images_diagrams: SharedString,
+    /// `references.bib` description.
+    pub bibliography: SharedString,
+    /// `.folio/config.toml` description.
+    pub project_settings: SharedString,
+    /// `chapters/` (native) description.
+    pub typst_chapters: SharedString,
+    /// `markdown/` (dual) description.
+    pub markdown_content: SharedString,
+    /// `markdown/index.md` description.
+    pub markdown_entry: SharedString,
+    /// `typst/` (dual) description.
+    pub print_edition: SharedString,
+    /// `typst/main.typ` description.
+    pub typst_entry: SharedString,
+    /// `assets/` (dual) description.
+    pub shared_assets: SharedString,
 }
 
 /// Callbacks wired from `FolioShell` into the New Project page.
@@ -93,10 +163,8 @@ pub struct NewProjectViewState<'a> {
     pub layout: ProjectLayout,
     /// Whether `git init` will run after scaffolding.
     pub init_git: bool,
-    /// GPUI Kit [`TreeState`] for the "Lo que se va a crear" preview.
+    /// GPUI Kit [`TreeState`] for the structure preview.
     pub preview_tree: &'a Entity<TreeState>,
-    /// Whether UI locale is Spanish (`true`) or English (`false`).
-    pub is_es: bool,
     /// Optional validation/creation error shown inline.
     pub error: Option<&'a str>,
 }
@@ -175,11 +243,7 @@ where
                     div()
                         .text_xs()
                         .text_color(cx.theme().muted_foreground)
-                        .child(if state.is_es {
-                            "Cada cambio queda registrado en tu computadora"
-                        } else {
-                            "Every change is tracked locally on your computer"
-                        }),
+                        .child(labels.git_desc.clone()),
                 ),
         )
         .child(
@@ -209,7 +273,7 @@ where
                 .on_click(move |ev, win, app| on_close(ev, win, app)),
         );
 
-    let title_block = render_left_title(&labels.title, state.is_es, cx);
+    let title_block = render_left_title(&labels.title, &labels.subtitle, cx);
     let name_loc_section = render_name_and_location_fields(state, labels, browse, cx);
 
     div()
@@ -219,8 +283,8 @@ where
         .gap_4()
         .child(title_block)
         .child(name_loc_section)
-        .child(render_format_section(state, select_architecture, select_preset, cx))
-        .child(render_lang_and_layout(state, select_language, select_layout, cx))
+        .child(render_format_section(state, labels, select_architecture, select_preset, cx))
+        .child(render_lang_and_layout(state, labels, select_language, select_layout, cx))
         .child(git_row)
         .when_some(state.error, |el, err| {
             el.child(
@@ -238,7 +302,7 @@ where
         .child(buttons)
 }
 
-fn render_left_title(title: &SharedString, is_es: bool, cx: &App) -> impl IntoElement {
+fn render_left_title(title: &SharedString, subtitle: &SharedString, cx: &App) -> impl IntoElement {
     div()
         .v_flex()
         .gap_1()
@@ -260,11 +324,7 @@ fn render_left_title(title: &SharedString, is_es: bool, cx: &App) -> impl IntoEl
             div()
                 .text_xs()
                 .text_color(cx.theme().muted_foreground)
-                .child(if is_es {
-                    "Folio crea las carpetas y deja todo listo para escribir."
-                } else {
-                    "Folio scaffolds the folders and gets everything ready to write."
-                }),
+                .child(subtitle.clone()),
         )
 }
 
@@ -359,47 +419,28 @@ where
 
 fn render_format_section(
     state: &NewProjectViewState<'_>,
+    labels: &NewProjectLabels,
     select_architecture: ProjectArchCb,
     select_preset: StylePresetCb,
     cx: &App,
 ) -> impl IntoElement {
-    let arch_choices: [(ProjectArchitecture, &str, &str); 3] = if state.is_es {
-        [
-            (
-                ProjectArchitecture::Hybrid,
-                "Pandoc + Typst",
-                "Capítulos en Markdown con estilo centralizado en Typst",
-            ),
-            (
-                ProjectArchitecture::Native,
-                "Typst nativo",
-                "Documentos y plantillas directamente en Typst",
-            ),
-            (
-                ProjectArchitecture::Dual,
-                "Dual (Markdown + Typst)",
-                "Carpetas separadas compartiendo assets/",
-            ),
-        ]
-    } else {
-        [
-            (
-                ProjectArchitecture::Hybrid,
-                "Pandoc + Typst",
-                "Markdown chapters with centralized Typst styling",
-            ),
-            (
-                ProjectArchitecture::Native,
-                "Native Typst",
-                "Documents and templates written directly in Typst",
-            ),
-            (
-                ProjectArchitecture::Dual,
-                "Dual (Markdown + Typst)",
-                "Separate folders sharing assets/",
-            ),
-        ]
-    };
+    let arch_choices: [(ProjectArchitecture, SharedString, SharedString); 3] = [
+        (
+            ProjectArchitecture::Hybrid,
+            labels.arch_hybrid_title.clone(),
+            labels.arch_hybrid_desc.clone(),
+        ),
+        (
+            ProjectArchitecture::Native,
+            labels.arch_native_title.clone(),
+            labels.arch_native_desc.clone(),
+        ),
+        (
+            ProjectArchitecture::Dual,
+            labels.arch_dual_title.clone(),
+            labels.arch_dual_desc.clone(),
+        ),
+    ];
     let on_arch = Rc::new(select_architecture);
     let mut arch_list = div().w_full().v_flex().gap_1p5();
     for (ix, (arch_val, title, desc)) in arch_choices.into_iter().enumerate() {
@@ -426,7 +467,7 @@ fn render_format_section(
                 .text_xs()
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(cx.theme().muted_foreground)
-                .child(if state.is_es { "Formato" } else { "Format" }),
+                .child(labels.format_label.clone()),
         )
         .child(arch_list)
         .when(!state.style_packs.is_empty(), |el| {
@@ -440,11 +481,7 @@ fn render_format_section(
                             .text_xs()
                             .font_weight(FontWeight::MEDIUM)
                             .text_color(cx.theme().muted_foreground)
-                            .child(if state.is_es {
-                                "Estilo visual (Style Pack)"
-                            } else {
-                                "Visual Style (Style Pack)"
-                            }),
+                            .child(labels.style_pack_label.clone()),
                     )
                     .child(preset_pills),
             )
@@ -454,8 +491,8 @@ fn render_format_section(
 fn render_arch_radio_row(
     ix: usize,
     arch_val: ProjectArchitecture,
-    title: &'static str,
-    desc: &'static str,
+    title: SharedString,
+    desc: SharedString,
     selected: bool,
     cb: Rc<ProjectArchCb>,
     cx: &App,
@@ -543,6 +580,7 @@ fn render_preset_pills(
 
 fn render_lang_and_layout(
     state: &NewProjectViewState<'_>,
+    labels: &NewProjectLabels,
     select_language: DocumentLangCb,
     select_layout: ProjectLayoutCb,
     cx: &App,
@@ -569,11 +607,9 @@ fn render_lang_and_layout(
     for (ix, layout) in ProjectLayout::ALL.iter().enumerate() {
         let selected = state.layout == *layout;
         let lay = *layout;
-        let desc = match (lay, state.is_es) {
-            (ProjectLayout::Academic, true) => "Capítulos, anexos y bibliografía",
-            (ProjectLayout::Academic, false) => "Chapters, annexes & bibliography",
-            (ProjectLayout::Simple, true) => "Estructura mínima para empezar",
-            (ProjectLayout::Simple, false) => "Minimal structure to start fast",
+        let desc = match lay {
+            ProjectLayout::Academic => labels.layout_academic_desc.clone(),
+            ProjectLayout::Simple => labels.layout_simple_desc.clone(),
         };
         layout_cards = layout_cards.child(render_layout_card(
             ix,
@@ -598,7 +634,7 @@ fn render_lang_and_layout(
                         .text_xs()
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(cx.theme().muted_foreground)
-                        .child(if state.is_es { "Idioma" } else { "Language" }),
+                        .child(labels.language_label.clone()),
                 )
                 .child(lang_pills),
         )
@@ -612,7 +648,7 @@ fn render_lang_and_layout(
                         .text_xs()
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(cx.theme().muted_foreground)
-                        .child(if state.is_es { "Estructura" } else { "Structure" }),
+                        .child(labels.structure_label.clone()),
                 )
                 .child(layout_cards),
         )
@@ -621,7 +657,7 @@ fn render_lang_and_layout(
 fn render_layout_card(
     ix: usize,
     lay: ProjectLayout,
-    desc: &'static str,
+    desc: SharedString,
     selected: bool,
     cb: Rc<ProjectLayoutCb>,
     cx: &App,
@@ -678,12 +714,12 @@ fn render_layout_card(
 pub fn build_new_project_preview_items(
     arch: ProjectArchitecture,
     layout: ProjectLayout,
-    is_es: bool,
+    labels: &NewProjectPreviewLabels,
 ) -> Vec<TreeItem> {
     match arch {
-        ProjectArchitecture::Hybrid => build_hybrid_preview_items(layout, is_es),
-        ProjectArchitecture::Native => build_native_preview_items(layout, is_es),
-        ProjectArchitecture::Dual => build_dual_preview_items(is_es),
+        ProjectArchitecture::Hybrid => build_hybrid_preview_items(layout, labels),
+        ProjectArchitecture::Native => build_native_preview_items(layout, labels),
+        ProjectArchitecture::Dual => build_dual_preview_items(labels),
     }
 }
 
@@ -698,88 +734,85 @@ fn tree_file(id: &str, label: &str) -> TreeItem {
     TreeItem::new(id.to_owned(), label.to_owned())
 }
 
-fn build_hybrid_preview_items(layout: ProjectLayout, is_es: bool) -> Vec<TreeItem> {
-    let t = |es: &'static str, en: &'static str| if is_es { es } else { en };
+fn build_hybrid_preview_items(layout: ProjectLayout, l: &NewProjectPreviewLabels) -> Vec<TreeItem> {
     let mut items = Vec::new();
     if layout == ProjectLayout::Academic {
         items.push(tree_dir(
-            &format!("front-matter/|{}", t("Portada y resumen", "Cover & abstract")),
+            &format!("front-matter/|{}", l.front_matter),
             "front-matter/",
-            vec![tree_file(&format!("index.md|{}", t("Portada", "Cover page")), "index.md")],
+            vec![tree_file(&format!("index.md|{}", l.cover_page), "index.md")],
         ));
         items.push(tree_dir(
-            &format!("content/|{}", t("Un archivo por capítulo", "One file per chapter")),
+            &format!("content/|{}", l.chapters_per_file),
             "content/",
             vec![
-                tree_file(&format!("01-intro.md|{}", t("Introducción", "Introduction")), "01-intro.md"),
-                tree_file(&format!("02-methods.md|{}", t("Metodología", "Methods")), "02-methods.md"),
+                tree_file(&format!("01-intro.md|{}", l.intro), "01-intro.md"),
+                tree_file(&format!("02-methods.md|{}", l.methods), "02-methods.md"),
             ],
         ));
     } else {
         items.push(tree_dir(
-            &format!("content/|{}", t("Documento Markdown", "Markdown document")),
+            &format!("content/|{}", l.markdown_doc),
             "content/",
-            vec![tree_file(&format!("index.md|{}", t("Documento principal", "Main document")), "index.md")],
+            vec![tree_file(&format!("index.md|{}", l.main_doc), "index.md")],
         ));
     }
     items.push(tree_dir(
-        &format!("templates/|{}", t("Diseño centralizado", "Centralized styling")),
+        &format!("templates/|{}", l.centralized_styling),
         "templates/",
-        vec![tree_file(&format!("style.typ|{}", t("Estilos Typst", "Typst styles")), "style.typ")],
+        vec![tree_file(&format!("style.typ|{}", l.typst_styles), "style.typ")],
     ));
-    items.push(tree_dir(&format!("assets/|{}", t("Imágenes y diagramas", "Images & diagrams")), "assets/", vec![]));
+    items.push(tree_dir(&format!("assets/|{}", l.images_diagrams), "assets/", vec![]));
     if layout == ProjectLayout::Academic {
-        items.push(tree_file(&format!("references.bib|{}", t("Bibliografía", "Bibliography")), "references.bib"));
+        items.push(tree_file(&format!("references.bib|{}", l.bibliography), "references.bib"));
     }
-    items.push(tree_file(&format!(".folio/config.toml|{}", t("Ajustes del proyecto", "Project settings")), ".folio/config.toml"));
+    items.push(tree_file(&format!(".folio/config.toml|{}", l.project_settings), ".folio/config.toml"));
     items
 }
 
-fn build_native_preview_items(layout: ProjectLayout, is_es: bool) -> Vec<TreeItem> {
-    let t = |es: &'static str, en: &'static str| if is_es { es } else { en };
+fn build_native_preview_items(layout: ProjectLayout, l: &NewProjectPreviewLabels) -> Vec<TreeItem> {
     let mut items = Vec::new();
     if layout == ProjectLayout::Academic {
         items.push(tree_dir(
-            &format!("chapters/|{}", t("Capítulos en Typst", "Typst chapters")),
+            &format!("chapters/|{}", l.typst_chapters),
             "chapters/",
             vec![
-                tree_file(&format!("01-intro.typ|{}", t("Introducción", "Introduction")), "01-intro.typ"),
-                tree_file(&format!("02-methods.typ|{}", t("Metodología", "Methods")), "02-methods.typ"),
+                tree_file(&format!("01-intro.typ|{}", l.intro), "01-intro.typ"),
+                tree_file(&format!("02-methods.typ|{}", l.methods), "02-methods.typ"),
             ],
         ));
     }
     items.push(tree_dir(
-        &format!("templates/|{}", t("Diseño centralizado", "Centralized styling")),
+        &format!("templates/|{}", l.centralized_styling),
         "templates/",
-        vec![tree_file(&format!("style.typ|{}", t("Estilos Typst", "Typst styles")), "style.typ")],
+        vec![tree_file(&format!("style.typ|{}", l.typst_styles), "style.typ")],
     ));
-    items.push(tree_dir(&format!("assets/|{}", t("Imágenes y diagramas", "Images & diagrams")), "assets/", vec![]));
+    items.push(tree_dir(&format!("assets/|{}", l.images_diagrams), "assets/", vec![]));
     if layout == ProjectLayout::Academic {
-        items.push(tree_file(&format!("references.bib|{}", t("Bibliografía", "Bibliography")), "references.bib"));
+        items.push(tree_file(&format!("references.bib|{}", l.bibliography), "references.bib"));
     }
-    items.push(tree_file(&format!("main.typ|{}", t("Documento principal", "Main document")), "main.typ"));
-    items.push(tree_file(&format!(".folio/config.toml|{}", t("Ajustes del proyecto", "Project settings")), ".folio/config.toml"));
+    items.push(tree_file(&format!("main.typ|{}", l.main_doc), "main.typ"));
+    items.push(tree_file(&format!(".folio/config.toml|{}", l.project_settings), ".folio/config.toml"));
     items
 }
 
-fn build_dual_preview_items(is_es: bool) -> Vec<TreeItem> {
-    let t = |es: &'static str, en: &'static str| if is_es { es } else { en };
+fn build_dual_preview_items(l: &NewProjectPreviewLabels) -> Vec<TreeItem> {
     vec![
         tree_dir(
-            &format!("markdown/|{}", t("Contenido en Markdown", "Markdown content")),
+            &format!("markdown/|{}", l.markdown_content),
             "markdown/",
-            vec![tree_file(&format!("index.md|{}", t("Entrada Markdown", "Markdown entry")), "index.md")],
+            vec![tree_file(&format!("index.md|{}", l.markdown_entry), "index.md")],
         ),
         tree_dir(
-            &format!("typst/|{}", t("Edición impresa en Typst", "Print edition in Typst")),
+            &format!("typst/|{}", l.print_edition),
             "typst/",
             vec![
-                tree_file(&format!("templates/style.typ|{}", t("Diseño centralizado", "Centralized styling")), "templates/style.typ"),
-                tree_file(&format!("main.typ|{}", t("Entrada Typst", "Typst entry")), "main.typ"),
+                tree_file(&format!("templates/style.typ|{}", l.centralized_styling), "templates/style.typ"),
+                tree_file(&format!("main.typ|{}", l.typst_entry), "main.typ"),
             ],
         ),
-        tree_dir(&format!("assets/|{}", t("Imágenes compartidas", "Shared assets")), "assets/", vec![]),
-        tree_file(&format!(".folio/config.toml|{}", t("Ajustes del proyecto", "Project settings")), ".folio/config.toml"),
+        tree_dir(&format!("assets/|{}", l.shared_assets), "assets/", vec![]),
+        tree_file(&format!(".folio/config.toml|{}", l.project_settings), ".folio/config.toml"),
     ]
 }
 
@@ -876,10 +909,6 @@ fn render_structure_preview_column(
             div()
                 .text_xs()
                 .text_color(cx.theme().muted_foreground)
-                .child(if state.is_es {
-                    "Son archivos de texto. Puedes renombrarlos o abrirlos con otro editor."
-                } else {
-                    "These are plain text files. You can rename or open them in any editor."
-                }),
+                .child(labels.preview_hint.clone()),
         )
 }

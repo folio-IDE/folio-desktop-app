@@ -102,6 +102,7 @@ impl FolioShell {
                                             UiLocale::English
                                         };
                                         this.active_catalog = this.locale.catalog();
+                                        folio_settings::set_locale(this.locale.bcp47_code());
                                         this.config.general.locale = match this.locale {
                                             UiLocale::English => LocalePreference::En,
                                             UiLocale::Spanish => LocalePreference::Es,

@@ -23,8 +23,8 @@ use folio_kernel::{Diagnostic, DocumentId};
 use folio_settings::config::{
     AutoSaveMode, DockSide, FolioConfig,
 };
-use folio_settings::i18n::locales::keys;
-use folio_settings::i18n::{InMemoryCatalog, LocalizedMessage, Translator};
+use folio_settings::i18n::locales::{RustI18nCatalog, keys};
+use folio_settings::i18n::{LocalizedMessage, Translator};
 use folio_vcs::{BranchInfo, CommitDetail, GraphRow, RepoInsights, RepoStatus};
 use gpui_kit::base::StyledExt as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
@@ -314,8 +314,8 @@ pub struct FolioShell {
     pub(crate) palette_input: Entity<InputState>,
     pub(crate) palette_query: String,
     pub(crate) locale: UiLocale,
-    pub(crate) english_catalog: InMemoryCatalog,
-    pub(crate) active_catalog: InMemoryCatalog,
+    pub(crate) english_catalog: RustI18nCatalog,
+    pub(crate) active_catalog: RustI18nCatalog,
     pub(crate) workspace: Option<Workspace>,
     pub(crate) workspace_watcher: Option<WorkspaceWatcher>,
     #[allow(dead_code)]

@@ -581,3 +581,125 @@ pub const HOME_QUICK_NEW_PROJECT_DESC: MessageKey =
 pub const HOME_TYPST_INCLUDED: MessageKey = MessageKey::from_static("home.typst_included");
 /// Home projects list empty hint.
 pub const HOME_PROJECTS_EMPTY: MessageKey = MessageKey::from_static("home.projects.empty");
+/// Home featured project card eyebrow label.
+pub const HOME_PROJECTS_CONTINUE: MessageKey =
+    MessageKey::from_static("home.projects.continue_label");
+/// Home featured project card Open button.
+pub const HOME_PROJECTS_OPEN: MessageKey = MessageKey::from_static("home.projects.open_btn");
+/// Home all-projects table heading.
+pub const HOME_PROJECTS_ALL_TITLE: MessageKey =
+    MessageKey::from_static("home.projects.all_title");
+/// Home projects table column: Name.
+pub const HOME_PROJECTS_COL_NAME: MessageKey =
+    MessageKey::from_static("home.projects.col_name");
+/// Home projects table column: Format.
+pub const HOME_PROJECTS_COL_FORMAT: MessageKey =
+    MessageKey::from_static("home.projects.col_format");
+/// Home projects table column: Pages.
+pub const HOME_PROJECTS_COL_PAGES: MessageKey =
+    MessageKey::from_static("home.projects.col_pages");
+/// Home projects table column: Modified.
+pub const HOME_PROJECTS_COL_MODIFIED: MessageKey =
+    MessageKey::from_static("home.projects.col_modified");
+/// Home project pages pill (pluralized with `count`).
+pub const HOME_PROJECTS_PAGES_PILL: MessageKey =
+    MessageKey::from_static("home.projects.pages_pill");
+/// Home project issues pill (pluralized with `count`).
+pub const HOME_PROJECTS_ISSUES_PILL: MessageKey =
+    MessageKey::from_static("home.projects.issues_pill");
+/// New project page subtitle.
+pub const PROJECT_NEW_SUBTITLE: MessageKey = MessageKey::from_static("project.new.subtitle");
+/// New project format section label.
+pub const PROJECT_NEW_FORMAT_LABEL: MessageKey =
+    MessageKey::from_static("project.new.format_label");
+/// New project style pack label.
+pub const PROJECT_NEW_STYLE_PACK_LABEL: MessageKey =
+    MessageKey::from_static("project.new.style_pack_label");
+/// New project language label.
+pub const PROJECT_NEW_LANGUAGE_LABEL: MessageKey =
+    MessageKey::from_static("project.new.language_label");
+/// New project structure label.
+pub const PROJECT_NEW_STRUCTURE_LABEL: MessageKey =
+    MessageKey::from_static("project.new.structure_label");
+/// New project Git init description.
+pub const PROJECT_NEW_GIT_DESC: MessageKey = MessageKey::from_static("project.new.git_desc");
+/// New project preview footer hint.
+pub const PROJECT_NEW_PREVIEW_HINT: MessageKey =
+    MessageKey::from_static("project.new.preview_hint");
+/// New project architecture option: Hybrid title.
+pub const PROJECT_NEW_ARCH_HYBRID_TITLE: MessageKey =
+    MessageKey::from_static("project.new.arch.hybrid.title");
+/// New project architecture option: Hybrid description.
+pub const PROJECT_NEW_ARCH_HYBRID_DESC: MessageKey =
+    MessageKey::from_static("project.new.arch.hybrid.desc");
+/// New project architecture option: Native Typst title.
+pub const PROJECT_NEW_ARCH_NATIVE_TITLE: MessageKey =
+    MessageKey::from_static("project.new.arch.native.title");
+/// New project architecture option: Native Typst description.
+pub const PROJECT_NEW_ARCH_NATIVE_DESC: MessageKey =
+    MessageKey::from_static("project.new.arch.native.desc");
+/// New project architecture option: Dual title.
+pub const PROJECT_NEW_ARCH_DUAL_TITLE: MessageKey =
+    MessageKey::from_static("project.new.arch.dual.title");
+/// New project architecture option: Dual description.
+pub const PROJECT_NEW_ARCH_DUAL_DESC: MessageKey =
+    MessageKey::from_static("project.new.arch.dual.desc");
+/// New project layout option: Academic description.
+pub const PROJECT_NEW_LAYOUT_ACADEMIC_DESC: MessageKey =
+    MessageKey::from_static("project.new.layout.academic.desc");
+/// New project layout option: Simple description.
+pub const PROJECT_NEW_LAYOUT_SIMPLE_DESC: MessageKey =
+    MessageKey::from_static("project.new.layout.simple.desc");
+/// New project preview tree: front-matter description.
+pub const PROJECT_NEW_TREE_FRONT_MATTER: MessageKey =
+    MessageKey::from_static("project.new.tree.front_matter");
+/// New project preview tree: cover page description.
+pub const PROJECT_NEW_TREE_COVER_PAGE: MessageKey =
+    MessageKey::from_static("project.new.tree.cover_page");
+/// New project preview tree: one file per chapter description.
+pub const PROJECT_NEW_TREE_CHAPTERS_PER_FILE: MessageKey =
+    MessageKey::from_static("project.new.tree.chapters_per_file");
+/// New project preview tree: introduction description.
+pub const PROJECT_NEW_TREE_INTRO: MessageKey = MessageKey::from_static("project.new.tree.intro");
+/// New project preview tree: methods description.
+pub const PROJECT_NEW_TREE_METHODS: MessageKey =
+    MessageKey::from_static("project.new.tree.methods");
+/// New project preview tree: Markdown document description.
+pub const PROJECT_NEW_TREE_MARKDOWN_DOC: MessageKey =
+    MessageKey::from_static("project.new.tree.markdown_doc");
+/// New project preview tree: main document description.
+pub const PROJECT_NEW_TREE_MAIN_DOC: MessageKey =
+    MessageKey::from_static("project.new.tree.main_doc");
+/// New project preview tree: centralized styling description.
+pub const PROJECT_NEW_TREE_CENTRALIZED_STYLING: MessageKey =
+    MessageKey::from_static("project.new.tree.centralized_styling");
+/// New project preview tree: Typst styles description.
+pub const PROJECT_NEW_TREE_TYPST_STYLES: MessageKey =
+    MessageKey::from_static("project.new.tree.typst_styles");
+/// New project preview tree: images and diagrams description.
+pub const PROJECT_NEW_TREE_IMAGES_DIAGRAMS: MessageKey =
+    MessageKey::from_static("project.new.tree.images_diagrams");
+/// New project preview tree: bibliography description.
+pub const PROJECT_NEW_TREE_BIBLIOGRAPHY: MessageKey =
+    MessageKey::from_static("project.new.tree.bibliography");
+/// New project preview tree: project settings description.
+pub const PROJECT_NEW_TREE_PROJECT_SETTINGS: MessageKey =
+    MessageKey::from_static("project.new.tree.project_settings");
+/// New project preview tree: Typst chapters description.
+pub const PROJECT_NEW_TREE_TYPST_CHAPTERS: MessageKey =
+    MessageKey::from_static("project.new.tree.typst_chapters");
+/// New project preview tree: Markdown content description.
+pub const PROJECT_NEW_TREE_MARKDOWN_CONTENT: MessageKey =
+    MessageKey::from_static("project.new.tree.markdown_content");
+/// New project preview tree: Markdown entry description.
+pub const PROJECT_NEW_TREE_MARKDOWN_ENTRY: MessageKey =
+    MessageKey::from_static("project.new.tree.markdown_entry");
+/// New project preview tree: print edition in Typst description.
+pub const PROJECT_NEW_TREE_PRINT_EDITION: MessageKey =
+    MessageKey::from_static("project.new.tree.print_edition");
+/// New project preview tree: Typst entry description.
+pub const PROJECT_NEW_TREE_TYPST_ENTRY: MessageKey =
+    MessageKey::from_static("project.new.tree.typst_entry");
+/// New project preview tree: shared assets description.
+pub const PROJECT_NEW_TREE_SHARED_ASSETS: MessageKey =
+    MessageKey::from_static("project.new.tree.shared_assets");

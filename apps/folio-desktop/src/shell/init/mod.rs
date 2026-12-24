@@ -40,6 +40,7 @@ impl FolioShell {
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let config = FolioConfig::load_global().unwrap_or_default();
         let (locale, theme_mode) = init_appearance(&config, window, cx);
+        folio_settings::set_locale(locale.bcp47_code());
 
         let ui = init_shell_ui_inputs(window, cx);
         let agent = init_agent_ui_inputs(&config, window, cx);

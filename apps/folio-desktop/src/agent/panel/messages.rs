@@ -14,11 +14,14 @@ use gpui_kit::component::hover_card::HoverCard;
 use gpui_kit::component::message::{
     Message, MessageAlignment, MessageContent, MessageFooter, MessageHeader,
 };
+use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::shimmer::ShimmerText;
 use gpui_kit::component::skeleton::Skeleton;
 use gpui_kit::component::spinner::Spinner;
+use gpui_kit::component::tag::Tag;
 use gpui_kit::component::text::TextView;
 use gpui_kit::component::{ActiveTheme as _, Icon, IconName, Sizable as _};
+use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     Anchor, App, ElementId, FontWeight, InteractiveElement as _, IntoElement, ParentElement as _,
     SharedString, StatefulInteractiveElement as _, Styled as _, div, px,
@@ -190,46 +193,70 @@ pub(super) fn render_chat_entry(
         AgentChatEntry::Thought { text, collapsed } => {
             let cb = Rc::clone(on_toggle_expand);
             let line_count = text.lines().count().max(1);
-            div()
+            let header = div()
+                .w_full()
+                .h_flex()
+                .items_center()
+                .justify_between()
+                .gap_2()
+                .child(
+                    div()
+                        .h_flex()
+                        .items_center()
+                        .gap_1p5()
+                        .text_xs()
+                        .text_color(cx.theme().muted_foreground)
+                        .child(Icon::new(LucideIcon::Sparkles).xsmall())
+                        .child("Thought")
+                        .child(
+                            Tag::secondary()
+                                .outline()
+                                .xsmall()
+                                .child(format!("{line_count} lines")),
+                        ),
+                )
+                .child(
+                    Icon::new(if *collapsed {
+                        IconName::ChevronRight
+                    } else {
+                        IconName::ChevronDown
+                    })
+                    .xsmall()
+                    .text_color(cx.theme().muted_foreground),
+                );
+
+            let body = div()
                 .id(ElementId::Name(format!("agent-msg-{idx}").into()))
                 .w_full()
                 .v_flex()
-                .gap_1()
-                .py_0p5()
+                .gap_1p5()
                 .cursor_pointer()
                 .on_click(move |_, win, app| cb(idx, win, app))
-                .child(
-                    div()
-                        .w_full()
-                        .h_flex()
-                        .items_center()
-                        .justify_between()
-                        .child(
-                            div()
-                                .h_flex()
-                                .items_center()
-                                .gap_1p5()
-                                .text_xs()
-                                .text_color(cx.theme().muted_foreground)
-                                .child(Icon::new(LucideIcon::Sparkles).xsmall())
-                                .child(format!("Thought · {line_count} line(s)")),
-                        )
-                        .child(
-                            Icon::new(if *collapsed {
-                                IconName::ChevronRight
-                            } else {
-                                IconName::ChevronDown
-                            })
-                            .xsmall()
-                            .text_color(cx.theme().muted_foreground),
-                        ),
-                )
+                .child(header)
                 .children((!*collapsed).then(|| {
                     div()
+                        .id(ElementId::Name(format!("agent-thought-body-{idx}").into()))
+                        .w_full()
+                        .max_h(px(220.0))
+                        .overflow_y_scrollbar()
+                        .pt_1()
+                        .border_t_1()
+                        .border_color(cx.theme().border)
                         .text_xs()
                         .text_color(cx.theme().muted_foreground)
-                        .child(text.clone())
-                }))
+                        .child(
+                            TextView::markdown(
+                                ElementId::Name(format!("agent-thought-md-{idx}").into()),
+                                SharedString::from(text.clone()),
+                            )
+                            .selectable(true),
+                        )
+                }));
+
+            Bubble::new()
+                .with_variant(BubbleVariant::Outline)
+                .w_full()
+                .child(body)
                 .into_any_element()
         }
         AgentChatEntry::ToolCall {
@@ -241,17 +268,39 @@ pub(super) fn render_chat_entry(
             diff,
             ..
         } => {
-            let (status_label, status_color) = match ok {
-                None => ("Running", cx.theme().primary),
-                Some(true) => ("Done", cx.theme().success),
-                Some(false) => ("Error", cx.theme().danger),
+            let status_icon: gpui_kit::AnyElement = match ok {
+                None => Spinner::new()
+                    .xsmall()
+                    .color(cx.theme().primary)
+                    .into_any_element(),
+                Some(true) => Icon::new(IconName::Check)
+                    .xsmall()
+                    .text_color(cx.theme().success)
+                    .into_any_element(),
+                Some(false) => Icon::new(LucideIcon::TriangleAlert)
+                    .xsmall()
+                    .text_color(cx.theme().danger)
+                    .into_any_element(),
+            };
+            let status_tag = match ok {
+                None => Tag::info().xsmall().child("Running"),
+                Some(true) => Tag::success().xsmall().child("Done"),
+                Some(false) => Tag::danger().xsmall().child("Error"),
             };
             let expand_cb = Rc::clone(on_toggle_expand);
+            let diff_stats = diff.as_ref().map(|(_, before, after)| {
+                let b_lines = before.lines().count();
+                let a_lines = after.lines().count();
+                let added = a_lines.saturating_sub(b_lines);
+                let removed = b_lines.saturating_sub(a_lines);
+                format!("+{added} / -{removed}")
+            });
             let diff_btn = diff.clone().map(|(rel, before, after)| {
                 let cb = Rc::clone(on_open_diff);
                 Button::new(ElementId::Name(format!("agent-diff-{idx}").into()))
                     .ghost()
                     .xsmall()
+                    .icon(LucideIcon::FileDiff)
                     .label("Diff")
                     .on_click(move |_, win, app| {
                         cb(rel.clone(), before.clone(), after.clone(), win, app);
@@ -286,26 +335,36 @@ pub(super) fn render_chat_entry(
                                 .flex_1()
                                 .text_xs()
                                 .text_color(cx.theme().foreground)
-                                .child(div().size(px(6.0)).rounded_full().bg(status_color))
-                                .child(div().truncate().child(if summary.is_empty() {
-                                    name.clone()
-                                } else {
-                                    format!("{name} · {summary}")
-                                })),
+                                .child(div().flex_shrink_0().child(status_icon))
+                                .child(
+                                    Tag::secondary()
+                                        .outline()
+                                        .xsmall()
+                                        .child(name.clone()),
+                                )
+                                .when(!summary.is_empty(), |el| {
+                                    el.child(div().min_w_0().truncate().child(summary.clone()))
+                                }),
                         )
                         .child(
                             div()
+                                .flex_shrink_0()
                                 .h_flex()
                                 .items_center()
                                 .gap_1()
+                                .when_some(diff_stats, |el, stats| {
+                                    el.child(Tag::secondary().outline().xsmall().child(stats))
+                                })
                                 .children(diff_btn)
-                                .child(
-                                    div().text_xs().text_color(status_color).child(status_label),
-                                ),
+                                .child(status_tag),
                         ),
                 )
                 .children((*expanded && !output.is_empty()).then(|| {
                     div()
+                        .id(ElementId::Name(format!("agent-tool-out-{idx}").into()))
+                        .w_full()
+                        .max_h(px(180.0))
+                        .overflow_y_scrollbar()
                         .pt_1()
                         .border_t_1()
                         .border_color(cx.theme().border)
@@ -415,10 +474,7 @@ pub(super) fn render_running_indicator(
                         ),
                 )
                 .children((elapsed > 0).then(|| {
-                    div()
-                        .text_xs()
-                        .text_color(cx.theme().muted_foreground)
-                        .child(format!("{elapsed}s"))
+                    Tag::info().xsmall().child(format!("{elapsed}s"))
                 })),
         )
         .children(active_tool.is_none().then(|| {

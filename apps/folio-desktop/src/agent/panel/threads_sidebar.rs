@@ -14,8 +14,11 @@ use gpui_kit::assets::IconName as LucideIcon;
 use gpui_kit::base::StyledExt as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::scroll::ScrollableElement as _;
+use gpui_kit::component::shimmer::ShimmerText;
 use gpui_kit::component::spinner::Spinner;
+use gpui_kit::component::tag::Tag;
 use gpui_kit::component::{ActiveTheme as _, Icon, IconName, Sizable as _};
+use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     AnyElement, App, Context, ElementId, FontWeight, InteractiveElement as _, IntoElement,
     ParentElement as _, SharedString, StatefulInteractiveElement as _, Styled as _, div, px,
@@ -435,7 +438,23 @@ pub(super) fn render_work_group(
         }
     };
 
-    let cb = Rc::clone(on_toggle_group);
+    let file_changes = entries
+        .iter()
+        .filter(|e| matches!(e, AgentChatEntry::ToolCall { diff: Some(_), .. }))
+        .count();
+    let count = entries.len();
+
+    let header = render_work_group_header(
+        group_start,
+        &summary_label,
+        expanded,
+        running,
+        count,
+        file_changes,
+        on_toggle_group,
+        cx,
+    );
+
     let mut container = div()
         .id(ElementId::Name(
             format!("agent-work-group-{group_start}").into(),
@@ -443,31 +462,7 @@ pub(super) fn render_work_group(
         .w_full()
         .v_flex()
         .gap_1p5()
-        .child(
-            div()
-                .id(ElementId::Name(
-                    format!("agent-work-toggle-{group_start}").into(),
-                ))
-                .h_flex()
-                .items_center()
-                .gap_1p5()
-                .py_0p5()
-                .text_xs()
-                .text_color(cx.theme().muted_foreground)
-                .cursor_pointer()
-                .hover(|s| s.text_color(cx.theme().foreground))
-                .on_click(move |_, win, app| cb(group_start, win, app))
-                .children(running.then(|| Spinner::new().xsmall().color(cx.theme().primary)))
-                .child(summary_label)
-                .child(
-                    Icon::new(if expanded {
-                        IconName::ChevronDown
-                    } else {
-                        IconName::ChevronRight
-                    })
-                    .xsmall(),
-                ),
-        );
+        .child(header);
 
     if expanded {
         let mut inner = div()
@@ -494,5 +489,81 @@ pub(super) fn render_work_group(
     }
 
     container.into_any_element()
+}
+
+#[expect(clippy::too_many_arguments)]
+fn render_work_group_header(
+    group_start: usize,
+    summary_label: &str,
+    expanded: bool,
+    running: bool,
+    count: usize,
+    file_changes: usize,
+    on_toggle_group: &Rc<AgentArgCb<usize>>,
+    cx: &App,
+) -> AnyElement {
+    let cb = Rc::clone(on_toggle_group);
+    let label_el: AnyElement = if running {
+        ShimmerText::new(summary_label.to_owned())
+            .id(ElementId::Name(
+                format!("agent-work-shimmer-{group_start}").into(),
+            ))
+            .text_xs()
+            .into_any_element()
+    } else {
+        div().child(summary_label.to_owned()).into_any_element()
+    };
+
+    div()
+        .id(ElementId::Name(
+            format!("agent-work-toggle-{group_start}").into(),
+        ))
+        .h_flex()
+        .items_center()
+        .justify_between()
+        .gap_2()
+        .py_0p5()
+        .text_xs()
+        .text_color(cx.theme().muted_foreground)
+        .cursor_pointer()
+        .hover(|s| s.text_color(cx.theme().foreground))
+        .on_click(move |_, win, app| cb(group_start, win, app))
+        .child(
+            div()
+                .h_flex()
+                .items_center()
+                .gap_1p5()
+                .children(running.then(|| Spinner::new().xsmall().color(cx.theme().primary)))
+                .child(label_el)
+                .child(
+                    Icon::new(if expanded {
+                        IconName::ChevronDown
+                    } else {
+                        IconName::ChevronRight
+                    })
+                    .xsmall(),
+                ),
+        )
+        .child(
+            div()
+                .h_flex()
+                .items_center()
+                .gap_1()
+                .when(file_changes > 0, |el| {
+                    el.child(
+                        Tag::success()
+                            .outline()
+                            .xsmall()
+                            .child(format!("{file_changes} file(s)")),
+                    )
+                })
+                .child(
+                    Tag::secondary()
+                        .outline()
+                        .xsmall()
+                        .child(format!("{count} step(s)")),
+                ),
+        )
+        .into_any_element()
 }
 

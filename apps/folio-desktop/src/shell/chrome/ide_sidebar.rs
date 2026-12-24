@@ -151,7 +151,7 @@ impl FolioShell {
             .is_some_and(|ext| ext.eq_ignore_ascii_case("bib"));
         let in_style = active_rel.ends_with("style.typ");
         let in_proj_cfg = active_rel == ".folio/config.toml" || active_rel == "doc.toml";
-        let in_doc = !self.settings_open && !in_bib && !in_style && !in_proj_cfg;
+        let in_doc = !self.settings_open && self.pdf_studio.open;
 
         div()
             .w_full()
@@ -163,10 +163,14 @@ impl FolioShell {
                 self.t(&LocalizedMessage::new(keys::IDE_NAV_DOCUMENT)),
                 None,
                 in_doc,
-                cx.listener(|this, _, _, cx| {
+                cx.listener(|this, ev, win, cx| {
                     this.settings_open = false;
                     this.sidebar_mode = super::SidebarMode::Explorer;
-                    cx.notify();
+                    if this.pdf_studio.open {
+                        cx.notify();
+                    } else {
+                        this.open_pdf_studio(ev, win, cx);
+                    }
                 }),
                 cx,
             ))
@@ -289,6 +293,7 @@ impl FolioShell {
             .is_some_and(|ws| ws.root().join(rel).exists());
         if exists {
             self.settings_open = false;
+            self.pdf_studio.open = false;
             self.open_document_path(rel, window, cx);
         }
         exists

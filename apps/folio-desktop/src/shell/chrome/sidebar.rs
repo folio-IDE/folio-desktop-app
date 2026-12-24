@@ -346,6 +346,8 @@ impl FolioShell {
                         el.on_click(move |_, win, app| {
                             click_entity.update(app, |this, cx| {
                                 this.explorer_context_menu = None;
+                                this.settings_open = false;
+                                this.pdf_studio.open = false;
                                 if is_image_asset_path(&click_path) {
                                     this.open_image_path(&click_path, win, cx);
                                 } else {

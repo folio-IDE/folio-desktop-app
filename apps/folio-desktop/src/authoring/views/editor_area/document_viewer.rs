@@ -90,14 +90,14 @@ impl FolioShell {
                 .into_any_element()
         };
 
-        let root = div()
+        div()
             .size_full()
             .v_flex()
             .bg(cx.theme().background)
             .overflow_hidden()
             .child(subbar)
-            .child(div().flex_1().min_h_0().w_full().child(body));
-        motion::section_fade_in("doc-viewer-root", root)
+            .child(div().flex_1().min_h_0().w_full().child(body))
+            .into_any_element()
     }
 
     fn compute_doc_viewer_grid(&self, window: &Window) -> (usize, f32, f32) {

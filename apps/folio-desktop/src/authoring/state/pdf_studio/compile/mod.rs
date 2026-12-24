@@ -242,12 +242,13 @@ impl FolioShell {
             return;
         }
         let generation = self.pdf_studio.generation;
-        let start = range.start.saturating_sub(1);
-        let end = (range.end + 1).min(total);
+        let start = range.start.saturating_sub(2);
+        let end = (range.end + 4).min(total);
         self.pdf_studio.visible_range = start..end;
         self.pdf_studio.last_visible_span = end.saturating_sub(start);
         if range.start < total {
             self.pdf_studio.active_page_0 = range.start;
+            self.doc_viewer_active_page = range.start;
         }
 
         for idx in start..end {

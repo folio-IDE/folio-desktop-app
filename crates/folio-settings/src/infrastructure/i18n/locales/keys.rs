@@ -770,3 +770,20 @@ pub const IDE_ASSETS_FILTER_VECTOR: MessageKey =
 pub const IDE_ASSETS_EMPTY: MessageKey = MessageKey::from_static("ide.assets.empty");
 /// IDE Assets Catalog: copy relative path tooltip/label.
 pub const IDE_ASSETS_COPY_PATH: MessageKey = MessageKey::from_static("ide.assets.copy_path");
+/// IDE Diagrams Studio: render button label.
+pub const IDE_DIAGRAMS_RENDER: MessageKey = MessageKey::from_static("ide.diagrams.render");
+/// IDE Diagrams Studio: rendering status label.
+pub const IDE_DIAGRAMS_RENDERING: MessageKey =
+    MessageKey::from_static("ide.diagrams.rendering");
+/// IDE Diagrams Studio: save to assets button label.
+pub const IDE_DIAGRAMS_SAVE_ASSET: MessageKey =
+    MessageKey::from_static("ide.diagrams.save_asset");
+/// IDE Diagrams Studio: copy snippet button label.
+pub const IDE_DIAGRAMS_COPY_SNIPPET: MessageKey =
+    MessageKey::from_static("ide.diagrams.copy_snippet");
+/// IDE Diagrams Studio: empty preview hint.
+pub const IDE_DIAGRAMS_EMPTY_PREVIEW: MessageKey =
+    MessageKey::from_static("ide.diagrams.empty_preview");
+/// IDE Diagrams Studio: saved confirmation (`path`).
+pub const IDE_DIAGRAMS_SAVED_NOTE: MessageKey =
+    MessageKey::from_static("ide.diagrams.saved_note");

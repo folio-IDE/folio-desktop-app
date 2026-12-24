@@ -137,6 +137,7 @@ impl FolioShell {
             )
     }
 
+    #[expect(clippy::too_many_lines)]
     pub(super) fn render_ide_doc_nav(
         &self,
         counts: &IdeProjectCounts,
@@ -151,11 +152,17 @@ impl FolioShell {
             .is_some_and(|ext| ext.eq_ignore_ascii_case("bib"));
         let in_style = !self.settings_open
             && !self.assets_catalog_open
+            && !self.diagrams_studio_open
             && (self.pdf_studio.open || active_rel.ends_with("style.typ"));
         let in_proj_cfg = !self.assets_catalog_open
+            && !self.diagrams_studio_open
             && (active_rel == ".folio/config.toml" || active_rel == "doc.toml");
-        let in_doc = !self.settings_open && !self.assets_catalog_open && self.doc_viewer_open;
+        let in_doc = !self.settings_open
+            && !self.assets_catalog_open
+            && !self.diagrams_studio_open
+            && self.doc_viewer_open;
         let in_assets = !self.settings_open && self.assets_catalog_open;
+        let in_diagrams = !self.settings_open && self.diagrams_studio_open;
 
         div()
             .w_full()
@@ -205,8 +212,10 @@ impl FolioShell {
                 Icon::new(LucideIcon::GitFork),
                 self.t(&LocalizedMessage::new(keys::IDE_NAV_DIAGRAMS)),
                 (counts.diagrams > 0).then_some(counts.diagrams),
-                false,
-                cx.listener(Self::show_search),
+                in_diagrams,
+                cx.listener(|this, _, _, cx| {
+                    this.open_diagrams_studio(cx);
+                }),
                 cx,
             ))
             .child(render_ide_nav_row(
@@ -295,6 +304,7 @@ impl FolioShell {
         if exists {
             self.settings_open = false;
             self.assets_catalog_open = false;
+            self.diagrams_studio_open = false;
             self.doc_viewer_open = false;
             self.pdf_studio.open = false;
             self.open_document_path(rel, window, cx);

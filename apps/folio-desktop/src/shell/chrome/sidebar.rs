@@ -348,6 +348,7 @@ impl FolioShell {
                                 this.explorer_context_menu = None;
                                 this.settings_open = false;
                                 this.assets_catalog_open = false;
+                                this.diagrams_studio_open = false;
                                 this.doc_viewer_open = false;
                                 this.pdf_studio.open = false;
                                 if is_image_asset_path(&click_path) {

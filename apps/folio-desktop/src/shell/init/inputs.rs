@@ -3,7 +3,7 @@
 use std::path::PathBuf;
 
 use folio_settings::config::FolioConfig;
-use gpui_kit::component::input::{InputEvent, InputState, TextareaState};
+use gpui_kit::component::input::{EditorState, InputEvent, InputState, TextareaState};
 use gpui_kit::component::tree::{TreeEvent, TreeState};
 use gpui_kit::{AppContext as _, Context, Entity, Focusable as _, KeystrokeEvent, Subscription, Window};
 
@@ -56,6 +56,9 @@ pub(super) struct AgentUiInputs {
     pub acp_mcp_target_input: Entity<InputState>,
     pub custom_cli_name_input: Entity<InputState>,
     pub custom_cli_cmd_input: Entity<InputState>,
+    pub diagrams_source_input: Entity<EditorState>,
+    pub diagrams_filename_input: Entity<InputState>,
+    pub diagrams_endpoint_input: Entity<InputState>,
 }
 
 /// Creates an `InputState` with `placeholder` and binds `InputEvent::Change` to `setter`.
@@ -297,6 +300,20 @@ pub(super) fn init_agent_ui_inputs(
             .new(|cx| InputState::new(window, cx).placeholder("Name (e.g. Goose)")),
         custom_cli_cmd_input: cx
             .new(|cx| InputState::new(window, cx).placeholder("Command (e.g. goose)")),
+        diagrams_source_input: cx.new(|cx| {
+            EditorState::new(window, cx)
+                .default_value("flowchart LR\n  A[Inicio] --> B[Proceso]\n  B --> C[Resultado]")
+        }),
+        diagrams_filename_input: cx.new(|cx| {
+            InputState::new(window, cx)
+                .placeholder("diagram")
+                .default_value("diagram")
+        }),
+        diagrams_endpoint_input: cx.new(|cx| {
+            InputState::new(window, cx)
+                .placeholder("https://kroki.io")
+                .default_value("https://kroki.io")
+        }),
     }
 }
 

@@ -2,12 +2,14 @@
 
 
 mod assets_catalog;
+mod diagrams_studio;
 mod document_viewer;
 mod pdf_studio_host;
 
 pub(crate) use self::assets_catalog::{
     AssetCatalogItem, AssetsFormatFilter, scan_workspace_assets,
 };
+pub(crate) use self::diagrams_studio::{KrokiDiagramKind, KrokiOutputFormat};
 use crate::authoring::pane_tree::PaneTab;
 use crate::authoring::preview::render_preview_pane;
 use crate::avatars::{AvatarEntry, normalize_email};
@@ -39,6 +41,9 @@ impl FolioShell {
         }
         if self.assets_catalog_open {
             return self.render_assets_catalog(window, cx);
+        }
+        if self.diagrams_studio_open {
+            return self.render_diagrams_studio(window, cx);
         }
         if self.doc_viewer_open {
             return self.render_document_viewer(window, cx);

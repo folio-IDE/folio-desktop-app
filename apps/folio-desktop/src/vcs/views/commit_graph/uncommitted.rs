@@ -235,15 +235,20 @@ impl FolioShell {
             .bg(cx.theme().sidebar)
             .overflow_y_scroll();
 
-        let order_changed = self
-            .workspace
-            .as_ref()
-            .is_some_and(|ws| {
-                crate::authoring::views::editor_area::has_uncommitted_order_change(ws.root())
-            });
-        if order_changed {
+        let order_changed_files = self.workspace.as_ref().and_then(|ws| {
+            crate::authoring::views::editor_area::describe_uncommitted_order_change(ws.root())
+        });
+        if let Some(moved_summary) = order_changed_files {
             let order_title = self.t(&LocalizedMessage::new(keys::PROJ_FILES_GIT_ORDER_TITLE));
-            let order_desc = self.t(&LocalizedMessage::new(keys::PROJ_FILES_GIT_ORDER_DESC));
+            let order_desc = if moved_summary.is_empty() {
+                self.t(&LocalizedMessage::new(keys::PROJ_FILES_GIT_ORDER_DESC))
+                    .to_string()
+            } else {
+                format!(
+                    "{} ({moved_summary})",
+                    self.t(&LocalizedMessage::new(keys::PROJ_FILES_GIT_ORDER_DESC))
+                )
+            };
             files_col = files_col.child(
                 div()
                     .w_full()

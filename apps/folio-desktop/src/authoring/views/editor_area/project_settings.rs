@@ -127,7 +127,7 @@ impl FolioShell {
                 }
             })
             .collect();
-        discovered.sort();
+        discovered.sort_by(|a, b| compare_by_part_and_name(a, b));
 
         for rel in discovered {
             if seen.insert(rel.clone()) {
@@ -222,11 +222,8 @@ impl FolioShell {
         let mut manifest = PdfProjectConfig::load_for_workspace(&root).unwrap_or_default();
         let prev_files = manifest.files.clone();
 
-        self.project_files_items.sort_by(|a, b| {
-            a.folder
-                .cmp(&b.folder)
-                .then_with(|| a.file_name.cmp(&b.file_name))
-        });
+        self.project_files_items
+            .sort_by(|a, b| compare_by_part_and_name(&a.rel_path, &b.rel_path));
         manifest.files = self
             .project_files_items
             .iter()
@@ -897,22 +894,74 @@ fn find_duplicate_numbered_pair(sorted_rel_paths: &[String]) -> Option<(String, 
     None
 }
 
-/// Checks whether `.folio/pdf.toml`'s `files` order changed relative to `HEAD`.
-pub(crate) fn has_uncommitted_order_change(ws_root: &Path) -> bool {
+fn part_priority(rel: &str) -> u8 {
+    let norm = rel.replace('\\', "/");
+    if norm.starts_with("front-matter/") {
+        0
+    } else if norm.starts_with("chapters/")
+        || norm.starts_with("content/")
+        || norm.starts_with("markdown/")
+        || norm.starts_with("typst/")
+        || !norm.contains('/')
+    {
+        1
+    } else if norm.starts_with("back-matter/") {
+        2
+    } else if norm.starts_with("annexes/") {
+        3
+    } else {
+        4
+    }
+}
+
+/// Compares two workspace-relative document paths by style part order first, then alphabetically.
+pub(crate) fn compare_by_part_and_name(a: &str, b: &str) -> std::cmp::Ordering {
+    part_priority(a)
+        .cmp(&part_priority(b))
+        .then_with(|| a.cmp(b))
+}
+
+/// Returns a human-readable summary of files whose order changed in `.folio/pdf.toml` relative to `HEAD`.
+pub(crate) fn describe_uncommitted_order_change(ws_root: &Path) -> Option<String> {
     let head_out = std::process::Command::new("git")
         .args(["show", "HEAD:.folio/pdf.toml"])
         .current_dir(ws_root)
-        .output();
-    let Ok(out) = head_out else {
-        return false;
-    };
-    if !out.status.success() {
-        return false;
+        .output()
+        .ok()?;
+    if !head_out.status.success() {
+        return None;
     }
-    let Ok(head_raw) = String::from_utf8(out.stdout) else {
-        return false;
-    };
-    let head_cfg: PdfProjectConfig = toml::from_str(&head_raw).unwrap_or_default();
-    let cur_cfg = PdfProjectConfig::load_for_workspace(ws_root).unwrap_or_default();
-    head_cfg.files != cur_cfg.files
+    let head_raw = String::from_utf8(head_out.stdout).ok()?;
+    let head_cfg: PdfProjectConfig = toml::from_str(&head_raw).ok()?;
+    let cur_cfg = PdfProjectConfig::load_for_workspace(ws_root).ok()?;
+    if head_cfg.files == cur_cfg.files {
+        return None;
+    }
+
+    let moved: Vec<String> = cur_cfg
+        .files
+        .iter()
+        .enumerate()
+        .filter_map(|(cur_idx, path)| {
+            let old_idx = head_cfg.files.iter().position(|p| p == path);
+            if old_idx == Some(cur_idx) {
+                None
+            } else {
+                Some(
+                    Path::new(path)
+                        .file_name()
+                        .and_then(|n| n.to_str())
+                        .unwrap_or(path)
+                        .to_owned(),
+                )
+            }
+        })
+        .take(4)
+        .collect();
+
+    if moved.is_empty() {
+        Some(String::new())
+    } else {
+        Some(moved.join(", "))
+    }
 }

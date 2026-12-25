@@ -165,10 +165,14 @@ impl FolioShell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.workspace.is_none()
-            && let Some(root) = self.home_selected_project.clone()
-        {
-            self.load_workspace(&root, window, cx);
+        if let Some(root) = self.home_selected_project.clone() {
+            let already_loaded = self
+                .workspace
+                .as_ref()
+                .is_some_and(|ws| ws.root() == root);
+            if !already_loaded {
+                self.load_workspace(&root, window, cx);
+            }
         }
         if self.workspace.is_some() {
             self.editor_workspace_mode = true;

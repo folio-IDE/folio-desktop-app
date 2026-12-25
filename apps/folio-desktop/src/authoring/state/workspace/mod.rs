@@ -210,6 +210,8 @@ impl FolioShell {
                     crate::open_folio_window(Some(root), cx);
                 } else {
                     shell.load_workspace(&root, window, cx);
+                    shell.editor_workspace_mode = true;
+                    cx.notify();
                 }
             });
         })
@@ -232,6 +234,7 @@ impl FolioShell {
         cx.notify();
     }
 
+    #[expect(clippy::too_many_lines)]
     pub(crate) fn load_workspace(&mut self, root: &Path, window: &mut Window, cx: &mut Context<Self>) {
         let Ok(workspace) = Workspace::open(root) else {
             return;
@@ -313,6 +316,16 @@ impl FolioShell {
         self.config.general.record_recent_workspace(workspace.root());
         let _ = self.config.save_global();
         self.agent_panel.attached_files.clear();
+        self.assets_catalog_items.clear();
+        self.assets_catalog_open = false;
+        self.doc_viewer_open = false;
+        self.diagrams_studio_open = false;
+        self.pdf_studio.open = false;
+        self.diagrams_preview_path = None;
+        self.diagrams_preview_dims = None;
+        self.diagrams_preview_bytes = None;
+        self.diagrams_error = None;
+        self.diagrams_status_note = None;
         self.workspace = Some(workspace);
         self.sync_active_engine_paths();
         if let Some(ws) = &self.workspace {

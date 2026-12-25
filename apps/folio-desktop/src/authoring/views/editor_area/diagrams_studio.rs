@@ -144,7 +144,25 @@ impl FolioShell {
         };
         let engine_slug = self.diagrams_engine.slug();
         let fmt_slug = self.diagrams_output_format.slug();
-        let url = format!("{endpoint}/{engine_slug}/{fmt_slug}");
+        let url = if engine_slug == "mermaid" && fmt_slug == "svg" {
+            format!("{endpoint}/{engine_slug}/{fmt_slug}?static")
+        } else {
+            format!("{endpoint}/{engine_slug}/{fmt_slug}")
+        };
+        let payload = if engine_slug == "mermaid" {
+            serde_json::json!({
+                "diagram_source": source,
+                "diagram_options": {
+                    "html-labels": false,
+                    "flowchart_html-labels": false,
+                    "flowchart-html-labels": false,
+                }
+            })
+        } else {
+            serde_json::json!({
+                "diagram_source": source,
+            })
+        };
 
         self.diagrams_rendering = true;
         self.diagrams_error = None;
@@ -160,10 +178,12 @@ impl FolioShell {
                         .timeout(Duration::from_secs(20))
                         .build()
                         .map_err(|e| format!("HTTP client error: {e}"))?;
+                    let body = serde_json::to_vec(&payload)
+                        .map_err(|e| format!("Failed encoding Kroki JSON payload: {e}"))?;
                     let resp = client
                         .post(&url)
-                        .header("Content-Type", "text/plain; charset=utf-8")
-                        .body(source)
+                        .header("Content-Type", "application/json")
+                        .body(body)
                         .send()
                         .map_err(|e| format!("Kroki request failed ({url}): {e}"))?;
                     let status = resp.status();

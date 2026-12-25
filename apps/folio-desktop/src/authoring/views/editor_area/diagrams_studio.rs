@@ -536,15 +536,125 @@ impl FolioShell {
                 )
                 .into_any_element()
         } else {
+            let ws_dir_missing = self
+                .workspace
+                .as_ref()
+                .is_some_and(|ws| !ws.root().join("assets").join("diagrams").is_dir());
             div()
                 .size_full()
                 .flex()
                 .items_center()
                 .justify_center()
                 .p_6()
-                .text_sm()
-                .text_color(cx.theme().muted_foreground)
-                .child(self.t(&LocalizedMessage::new(keys::IDE_DIAGRAMS_EMPTY_PREVIEW)))
+                .child(
+                    div()
+                        .w_full()
+                        .max_w(px(460.0))
+                        .p_6()
+                        .rounded(cx.theme().radius_lg)
+                        .border_1()
+                        .border_color(cx.theme().border)
+                        .bg(cx.theme().background)
+                        .shadow_sm()
+                        .v_flex()
+                        .items_center()
+                        .gap_4()
+                        .child(
+                            div()
+                                .w(px(40.0))
+                                .h(px(40.0))
+                                .rounded_full()
+                                .bg(cx.theme().primary.opacity(0.12))
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .child(
+                                    Icon::new(LucideIcon::GitFork)
+                                        .small()
+                                        .text_color(cx.theme().primary),
+                                ),
+                        )
+                        .child(
+                            div()
+                                .v_flex()
+                                .items_center()
+                                .gap_1()
+                                .child(
+                                    div()
+                                        .text_sm()
+                                        .font_weight(FontWeight::SEMIBOLD)
+                                        .text_color(cx.theme().foreground)
+                                        .text_center()
+                                        .child(
+                                            self.t(&LocalizedMessage::new(keys::IDE_NAV_DIAGRAMS)),
+                                        ),
+                                )
+                                .child(
+                                    div()
+                                        .text_xs()
+                                        .text_color(cx.theme().muted_foreground)
+                                        .text_center()
+                                        .child(self.t(&LocalizedMessage::new(
+                                            keys::IDE_DIAGRAMS_EMPTY_PREVIEW,
+                                        ))),
+                                ),
+                        )
+                        .children(ws_dir_missing.then(|| {
+                            Button::new("diagrams-empty-create-dir-btn")
+                                .outline()
+                                .small()
+                                .icon(LucideIcon::FolderPlus)
+                                .label(self.t(&LocalizedMessage::new(keys::IDE_DIAGRAMS_CREATE_DIR)))
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.create_diagrams_dir(cx);
+                                }))
+                        }))
+                        .child(
+                            div()
+                                .w_full()
+                                .p_3()
+                                .rounded(cx.theme().radius)
+                                .border_1()
+                                .border_color(cx.theme().border)
+                                .bg(cx.theme().muted.opacity(0.55))
+                                .h_flex()
+                                .items_center()
+                                .justify_between()
+                                .gap_3()
+                                .child(
+                                    div()
+                                        .flex_1()
+                                        .min_w_0()
+                                        .v_flex()
+                                        .gap_0p5()
+                                        .child(
+                                            div()
+                                                .text_xs()
+                                                .font_weight(FontWeight::MEDIUM)
+                                                .text_color(cx.theme().foreground)
+                                                .child("draw.io"),
+                                        )
+                                        .child(
+                                            div()
+                                                .text_xs()
+                                                .text_color(cx.theme().muted_foreground)
+                                                .child(self.t(&LocalizedMessage::new(
+                                                    keys::IDE_DIAGRAMS_DRAWIO_TIP,
+                                                ))),
+                                        ),
+                                )
+                                .child(
+                                    Button::new("diagrams-empty-drawio-btn")
+                                        .outline()
+                                        .xsmall()
+                                        .icon(LucideIcon::ExternalLink)
+                                        .label("draw.io")
+                                        .on_click(cx.listener(|this, _, _, cx| {
+                                            this.open_drawio_action(None, cx);
+                                        })),
+                                ),
+                        ),
+                )
                 .into_any_element()
         };
 
@@ -654,10 +764,14 @@ impl FolioShell {
             .child(div().flex_1().min_h_0().w_full().child(body))
     }
 
+    #[expect(clippy::too_many_lines)]
     fn render_diagrams_folder_bar(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let ws = self.workspace.as_ref()?;
         let (exists, files) = scan_diagrams_dir(ws.root());
         if !exists {
+            // Only show the compact top bar when a diagram preview is already visible;
+            // the empty-state card already offers the "Create assets/diagrams/" button.
+            self.diagrams_preview_path.as_ref()?;
             let missing_lbl = self.t(&LocalizedMessage::new(keys::IDE_DIAGRAMS_MISSING_DIR));
             let create_lbl = self.t(&LocalizedMessage::new(keys::IDE_DIAGRAMS_CREATE_DIR));
             return Some(
@@ -667,7 +781,7 @@ impl FolioShell {
                     .py_1p5()
                     .border_b_1()
                     .border_color(cx.theme().border)
-                    .bg(cx.theme().background.opacity(0.6))
+                    .bg(cx.theme().background)
                     .h_flex()
                     .items_center()
                     .justify_between()
@@ -703,51 +817,60 @@ impl FolioShell {
             );
         }
 
-        let drawio_tip = self.t(&LocalizedMessage::new(keys::IDE_DIAGRAMS_DRAWIO_TIP));
+        if files.is_empty() {
+            return None;
+        }
+
+        let count_label = files.len().to_string();
         let mut row = div()
             .id("diagrams-folder-strip")
             .w_full()
             .px_3()
-            .py_1()
+            .py_1p5()
             .border_b_1()
             .border_color(cx.theme().border)
-            .bg(cx.theme().background.opacity(0.6))
+            .bg(cx.theme().background)
             .h_flex()
             .items_center()
             .gap_1p5()
             .overflow_x_scrollbar()
             .child(
                 div()
-                    .text_xs()
-                    .text_color(cx.theme().muted_foreground)
-                    .child("assets/diagrams/"),
+                    .h_flex()
+                    .items_center()
+                    .gap_1()
+                    .pr_1()
+                    .child(
+                        Icon::new(LucideIcon::Folder)
+                            .xsmall()
+                            .text_color(cx.theme().primary),
+                    )
+                    .child(
+                        div()
+                            .text_xs()
+                            .font_weight(FontWeight::MEDIUM)
+                            .text_color(cx.theme().muted_foreground)
+                            .child("assets/diagrams/"),
+                    )
+                    .child(Tag::secondary().xsmall().child(count_label)),
             );
 
-        if files.is_empty() {
-            row = row.child(
-                div()
-                    .text_xs()
-                    .text_color(cx.theme().muted_foreground.opacity(0.8))
-                    .truncate()
-                    .child(drawio_tip),
-            );
-        } else {
-            for (idx, file_path) in files.into_iter().enumerate() {
-                let is_active = self.diagrams_preview_path.as_ref() == Some(&file_path);
-                let file_name = file_path
-                    .file_name()
-                    .and_then(|n| n.to_str())
-                    .unwrap_or("diagram")
-                    .to_owned();
-                let btn = Button::new(("diagrams-asset-item", idx))
-                    .xsmall()
-                    .label(file_name)
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.load_diagram_from_assets(file_path.clone(), cx);
-                    }));
-                let btn = if is_active { btn.outline() } else { btn.ghost() };
-                row = row.child(btn);
-            }
+        for (idx, file_path) in files.into_iter().enumerate() {
+            let is_active = self.diagrams_preview_path.as_ref() == Some(&file_path);
+            let file_name = file_path
+                .file_name()
+                .and_then(|n| n.to_str())
+                .unwrap_or("diagram")
+                .to_owned();
+            let btn = Button::new(("diagrams-asset-item", idx))
+                .xsmall()
+                .icon(LucideIcon::FileImage)
+                .label(file_name)
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.load_diagram_from_assets(file_path.clone(), cx);
+                }));
+            let btn = if is_active { btn.outline() } else { btn.ghost() };
+            row = row.child(btn);
         }
 
         Some(row.into_any_element())

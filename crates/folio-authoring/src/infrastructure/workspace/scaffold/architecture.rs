@@ -110,6 +110,10 @@ fn generate_native_files(
             contents: String::new(),
         },
         DynamicTemplateFile {
+            path: "assets/diagrams/.gitkeep".to_owned(),
+            contents: String::new(),
+        },
+        DynamicTemplateFile {
             path: "outputs/.gitkeep".to_owned(),
             contents: String::new(),
         },
@@ -163,6 +167,10 @@ fn generate_dual_files(
             contents: String::new(),
         },
         DynamicTemplateFile {
+            path: "assets/diagrams/.gitkeep".to_owned(),
+            contents: String::new(),
+        },
+        DynamicTemplateFile {
             path: "outputs/.gitkeep".to_owned(),
             contents: String::new(),
         },
@@ -174,6 +182,7 @@ fn generate_dual_files(
                 | "README.md"
                 | ".folio/config.toml"
                 | "assets/images/.gitkeep"
+                | "assets/diagrams/.gitkeep"
                 | "outputs/.gitkeep"
         ) {
             continue;

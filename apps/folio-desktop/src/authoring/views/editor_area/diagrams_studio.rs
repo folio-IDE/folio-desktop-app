@@ -202,6 +202,77 @@ impl FolioShell {
         cx.notify();
     }
 
+    pub(crate) fn create_diagrams_dir(&mut self, cx: &mut Context<Self>) {
+        let Some(ws) = self.workspace.as_ref() else {
+            return;
+        };
+        let dir = ws.root().join("assets").join("diagrams");
+        match std::fs::create_dir_all(&dir) {
+            Ok(()) => {
+                self.diagrams_error = None;
+                self.sync_explorer_tree(cx);
+                cx.notify();
+            }
+            Err(err) => {
+                self.diagrams_error = Some(format!("Failed creating assets/diagrams/: {err}"));
+                cx.notify();
+            }
+        }
+    }
+
+    pub(crate) fn load_diagram_from_assets(&mut self, path: PathBuf, cx: &mut Context<Self>) {
+        let is_raw_drawio = path
+            .extension()
+            .and_then(|e| e.to_str())
+            .is_some_and(|e| e.eq_ignore_ascii_case("drawio"));
+        if is_raw_drawio {
+            self.open_drawio_action(Some(path), cx);
+            return;
+        }
+        let Ok(bytes) = std::fs::read(&path) else {
+            self.diagrams_error = Some(format!("Failed reading {}", path.display()));
+            cx.notify();
+            return;
+        };
+        let ext = path
+            .extension()
+            .and_then(|e| e.to_str())
+            .unwrap_or("svg")
+            .to_ascii_lowercase();
+        let dims = detect_diagram_dimensions(&path, &bytes, &ext);
+        self.diagrams_preview_path = Some(path);
+        self.diagrams_preview_dims = dims;
+        self.diagrams_preview_bytes = Some(bytes);
+        self.diagrams_zoom_pct = compute_fit_zoom_pct(dims, 720.0, 560.0);
+        self.diagrams_error = None;
+        cx.notify();
+    }
+
+    pub(crate) fn open_drawio_action(
+        &mut self,
+        target_file: Option<PathBuf>,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(bin) = find_drawio_executable() {
+            let mut cmd = std::process::Command::new(bin);
+            if let Some(file) = target_file {
+                cmd.arg(file);
+            } else if let Some(ws) = self.workspace.as_ref() {
+                let dir = ws.root().join("assets").join("diagrams");
+                if dir.is_dir() {
+                    cmd.current_dir(dir);
+                }
+            }
+            if let Err(err) = cmd.spawn() {
+                self.diagrams_error = Some(format!("Failed launching draw.io: {err}"));
+                cx.notify();
+            }
+        } else if let Err(err) = open_external_url("https://app.diagrams.net") {
+            self.diagrams_error = Some(format!("Failed opening draw.io: {err}"));
+            cx.notify();
+        }
+    }
+
     pub(super) fn render_diagrams_studio(
         &self,
         _window: &Window,
@@ -359,6 +430,19 @@ impl FolioShell {
                                             snippet.clone(),
                                         ));
                                     }),
+                            )
+                            .child(
+                                Button::new("diagrams-open-drawio-btn")
+                                    .outline()
+                                    .xsmall()
+                                    .icon(LucideIcon::ExternalLink)
+                                    .label("draw.io")
+                                    .tooltip(self.t(&LocalizedMessage::new(
+                                        keys::IDE_DIAGRAMS_DRAWIO_TIP,
+                                    )))
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        this.open_drawio_action(None, cx);
+                                    })),
                             ),
                     ),
             )
@@ -566,7 +650,107 @@ impl FolioShell {
                             ),
                     ),
             )
+            .children(self.render_diagrams_folder_bar(cx))
             .child(div().flex_1().min_h_0().w_full().child(body))
+    }
+
+    fn render_diagrams_folder_bar(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let ws = self.workspace.as_ref()?;
+        let (exists, files) = scan_diagrams_dir(ws.root());
+        if !exists {
+            let missing_lbl = self.t(&LocalizedMessage::new(keys::IDE_DIAGRAMS_MISSING_DIR));
+            let create_lbl = self.t(&LocalizedMessage::new(keys::IDE_DIAGRAMS_CREATE_DIR));
+            return Some(
+                div()
+                    .w_full()
+                    .px_3()
+                    .py_1p5()
+                    .border_b_1()
+                    .border_color(cx.theme().border)
+                    .bg(cx.theme().background.opacity(0.6))
+                    .h_flex()
+                    .items_center()
+                    .justify_between()
+                    .gap_2()
+                    .child(
+                        div()
+                            .h_flex()
+                            .items_center()
+                            .gap_1p5()
+                            .child(
+                                Icon::new(LucideIcon::Folder)
+                                    .xsmall()
+                                    .text_color(cx.theme().muted_foreground),
+                            )
+                            .child(
+                                div()
+                                    .text_xs()
+                                    .text_color(cx.theme().muted_foreground)
+                                    .child(missing_lbl),
+                            ),
+                    )
+                    .child(
+                        Button::new("diagrams-create-dir-btn")
+                            .outline()
+                            .xsmall()
+                            .icon(LucideIcon::FolderPlus)
+                            .label(create_lbl)
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.create_diagrams_dir(cx);
+                            })),
+                    )
+                    .into_any_element(),
+            );
+        }
+
+        let drawio_tip = self.t(&LocalizedMessage::new(keys::IDE_DIAGRAMS_DRAWIO_TIP));
+        let mut row = div()
+            .id("diagrams-folder-strip")
+            .w_full()
+            .px_3()
+            .py_1()
+            .border_b_1()
+            .border_color(cx.theme().border)
+            .bg(cx.theme().background.opacity(0.6))
+            .h_flex()
+            .items_center()
+            .gap_1p5()
+            .overflow_x_scrollbar()
+            .child(
+                div()
+                    .text_xs()
+                    .text_color(cx.theme().muted_foreground)
+                    .child("assets/diagrams/"),
+            );
+
+        if files.is_empty() {
+            row = row.child(
+                div()
+                    .text_xs()
+                    .text_color(cx.theme().muted_foreground.opacity(0.8))
+                    .truncate()
+                    .child(drawio_tip),
+            );
+        } else {
+            for (idx, file_path) in files.into_iter().enumerate() {
+                let is_active = self.diagrams_preview_path.as_ref() == Some(&file_path);
+                let file_name = file_path
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .unwrap_or("diagram")
+                    .to_owned();
+                let btn = Button::new(("diagrams-asset-item", idx))
+                    .xsmall()
+                    .label(file_name)
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.load_diagram_from_assets(file_path.clone(), cx);
+                    }));
+                let btn = if is_active { btn.outline() } else { btn.ghost() };
+                row = row.child(btn);
+            }
+        }
+
+        Some(row.into_any_element())
     }
 }
 
@@ -654,6 +838,107 @@ fn svg_to_png(svg: &str) -> Result<Vec<u8>, String> {
     pixmap
         .encode_png()
         .map_err(|e| format!("PNG encode error: {e}"))
+}
+
+fn scan_diagrams_dir(ws_root: &std::path::Path) -> (bool, Vec<PathBuf>) {
+    let dir = ws_root.join("assets").join("diagrams");
+    if !dir.is_dir() {
+        return (false, Vec::new());
+    }
+    let Ok(entries) = std::fs::read_dir(&dir) else {
+        return (true, Vec::new());
+    };
+    let mut files: Vec<PathBuf> = entries
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| {
+            p.is_file()
+                && p.extension()
+                    .and_then(|e| e.to_str())
+                    .is_some_and(|ext| {
+                        matches!(
+                            ext.to_ascii_lowercase().as_str(),
+                            "svg" | "png" | "drawio" | "jpg" | "jpeg" | "webp"
+                        )
+                    })
+        })
+        .collect();
+    files.sort();
+    (true, files)
+}
+
+fn find_drawio_executable() -> Option<PathBuf> {
+    let mut candidates: Vec<PathBuf> = Vec::new();
+    #[cfg(target_os = "windows")]
+    {
+        if let Some(pf) = std::env::var_os("ProgramFiles") {
+            candidates.push(PathBuf::from(pf).join("draw.io").join("draw.io.exe"));
+        }
+        if let Some(local) = std::env::var_os("LOCALAPPDATA") {
+            candidates.push(
+                PathBuf::from(local)
+                    .join("Programs")
+                    .join("draw.io")
+                    .join("draw.io.exe"),
+            );
+        }
+    }
+    #[cfg(target_os = "macos")]
+    {
+        candidates.push(PathBuf::from(
+            "/Applications/draw.io.app/Contents/MacOS/draw.io",
+        ));
+        if let Some(home) = dirs::home_dir() {
+            candidates.push(home.join("Applications/draw.io.app/Contents/MacOS/draw.io"));
+        }
+    }
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        candidates.push(PathBuf::from("/usr/bin/drawio"));
+        candidates.push(PathBuf::from("/opt/draw.io/drawio"));
+        candidates.push(PathBuf::from("/snap/bin/drawio"));
+        if let Some(home) = dirs::home_dir() {
+            candidates.push(home.join(".local/bin/drawio"));
+        }
+    }
+
+    if let Some(found) = candidates.into_iter().find(|p| p.is_file()) {
+        return Some(found);
+    }
+
+    let path_var = std::env::var_os("PATH")?;
+    let names: &[&str] = if cfg!(target_os = "windows") {
+        &["draw.io.exe", "drawio.exe"]
+    } else {
+        &["drawio", "draw.io"]
+    };
+    for dir in std::env::split_paths(&path_var) {
+        for name in names {
+            let p = dir.join(name);
+            if p.is_file() {
+                return Some(p);
+            }
+        }
+    }
+    None
+}
+
+fn open_external_url(url: &str) -> std::io::Result<()> {
+    #[cfg(target_os = "macos")]
+    {
+        std::process::Command::new("open").arg(url).spawn()?;
+    }
+    #[cfg(target_os = "windows")]
+    {
+        std::process::Command::new("cmd")
+            .args(["/C", "start", "", url])
+            .spawn()?;
+    }
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        std::process::Command::new("xdg-open").arg(url).spawn()?;
+    }
+    Ok(())
 }
 
 #[cfg(test)]

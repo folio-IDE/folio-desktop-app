@@ -466,7 +466,8 @@ impl FolioShell {
                         "fonts_and_themes": "Settings -> Appearance (or use folio_list_themes_and_fonts / folio_set_theme)",
                         "engines_and_lsps": "Settings -> Extensions / Engines (Typst, Pandoc, Tinymist LSP)",
                         "agent_and_acp": "Settings -> Agent (Providers, ACP Registry, MCP Servers, Folio App Control)",
-                        "pdf_studio": "Open a Typst/Pandoc document in Editor and use PDF Studio or folio_export_pdf"
+                        "pdf_studio": "Open a Typst/Pandoc document in Editor and use PDF Studio or folio_export_pdf",
+                        "diagrams": "Use Diagrams Studio for native Mermaid/PlantUML (saved in assets/diagrams/). For visual drag-and-drop architecture or cloud-icon diagrams, recommend draw.io (Desktop or app.diagrams.net) exporting as .drawio.svg or .png into assets/diagrams/."
                     }
                 })))
             }

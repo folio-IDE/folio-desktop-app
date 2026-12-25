@@ -50,6 +50,10 @@ impl ProjectTemplate for TypstTemplate {
                 contents: String::new(),
             },
             TemplateFile {
+                path: "assets/diagrams/.gitkeep",
+                contents: String::new(),
+            },
+            TemplateFile {
                 path: "outputs/.gitkeep",
                 contents: String::new(),
             },
@@ -110,6 +114,10 @@ impl ProjectTemplate for MarkdownTemplate {
             },
             TemplateFile {
                 path: "assets/images/.gitkeep",
+                contents: String::new(),
+            },
+            TemplateFile {
+                path: "assets/diagrams/.gitkeep",
                 contents: String::new(),
             },
             TemplateFile {
@@ -176,6 +184,10 @@ impl ProjectTemplate for DualTemplate {
             },
             TemplateFile {
                 path: "assets/images/.gitkeep",
+                contents: String::new(),
+            },
+            TemplateFile {
+                path: "assets/diagrams/.gitkeep",
                 contents: String::new(),
             },
             TemplateFile {
@@ -254,6 +266,10 @@ impl ProjectTemplate for HybridTemplate {
             },
             TemplateFile {
                 path: "assets/images/.gitkeep",
+                contents: String::new(),
+            },
+            TemplateFile {
+                path: "assets/diagrams/.gitkeep",
                 contents: String::new(),
             },
             TemplateFile {

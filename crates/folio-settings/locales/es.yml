@@ -320,5 +320,8 @@ _version: 1
 "ide.diagrams.copy_snippet": "Copiar snippet"
 "ide.diagrams.empty_preview": "Escribe el código del diagrama y pulsa Renderizar para previsualizar."
 "ide.diagrams.saved_note": "Guardado en {path}"
+"ide.diagrams.create_dir": "Crear assets/diagrams/"
+"ide.diagrams.missing_dir": "Este proyecto aún no tiene la carpeta assets/diagrams/."
+"ide.diagrams.drawio_tip": "¿Necesitas diagramas visuales (arrastrar y soltar)? Usa draw.io y guarda como .drawio.svg o .png en assets/diagrams/"
 "diagnostics.summary.one": "Se encontró {count} problema"
 "diagnostics.summary.other": "Se encontraron {count} problemas"

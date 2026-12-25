@@ -787,3 +787,12 @@ pub const IDE_DIAGRAMS_EMPTY_PREVIEW: MessageKey =
 /// IDE Diagrams Studio: saved confirmation (`path`).
 pub const IDE_DIAGRAMS_SAVED_NOTE: MessageKey =
     MessageKey::from_static("ide.diagrams.saved_note");
+/// IDE Diagrams Studio: create missing `assets/diagrams/` folder button label.
+pub const IDE_DIAGRAMS_CREATE_DIR: MessageKey =
+    MessageKey::from_static("ide.diagrams.create_dir");
+/// IDE Diagrams Studio: missing `assets/diagrams/` folder prompt.
+pub const IDE_DIAGRAMS_MISSING_DIR: MessageKey =
+    MessageKey::from_static("ide.diagrams.missing_dir");
+/// IDE Diagrams Studio: open draw.io tooltip/recommendation.
+pub const IDE_DIAGRAMS_DRAWIO_TIP: MessageKey =
+    MessageKey::from_static("ide.diagrams.drawio_tip");

@@ -320,5 +320,8 @@ _version: 1
 "ide.diagrams.copy_snippet": "Copy snippet"
 "ide.diagrams.empty_preview": "Write diagram code and click Render to preview."
 "ide.diagrams.saved_note": "Saved to {path}"
+"ide.diagrams.create_dir": "Create assets/diagrams/"
+"ide.diagrams.missing_dir": "This project does not have an assets/diagrams/ folder yet."
+"ide.diagrams.drawio_tip": "Need visual drag-and-drop diagrams? Use draw.io and save as .drawio.svg or .png in assets/diagrams/"
 "diagnostics.summary.one": "{count} issue found"
 "diagnostics.summary.other": "{count} issues found"

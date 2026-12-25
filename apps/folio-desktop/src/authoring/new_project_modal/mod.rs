@@ -762,7 +762,14 @@ fn build_hybrid_preview_items(layout: ProjectLayout, l: &NewProjectPreviewLabels
         "templates/",
         vec![tree_file(&format!("style.typ|{}", l.typst_styles), "style.typ")],
     ));
-    items.push(tree_dir(&format!("assets/|{}", l.images_diagrams), "assets/", vec![]));
+    items.push(tree_dir(
+        &format!("assets/|{}", l.images_diagrams),
+        "assets/",
+        vec![
+            tree_dir("assets/images/", "images/", vec![]),
+            tree_dir("assets/diagrams/", "diagrams/", vec![]),
+        ],
+    ));
     if layout == ProjectLayout::Academic {
         items.push(tree_file(&format!("references.bib|{}", l.bibliography), "references.bib"));
     }
@@ -787,7 +794,14 @@ fn build_native_preview_items(layout: ProjectLayout, l: &NewProjectPreviewLabels
         "templates/",
         vec![tree_file(&format!("style.typ|{}", l.typst_styles), "style.typ")],
     ));
-    items.push(tree_dir(&format!("assets/|{}", l.images_diagrams), "assets/", vec![]));
+    items.push(tree_dir(
+        &format!("assets/|{}", l.images_diagrams),
+        "assets/",
+        vec![
+            tree_dir("assets/images/", "images/", vec![]),
+            tree_dir("assets/diagrams/", "diagrams/", vec![]),
+        ],
+    ));
     if layout == ProjectLayout::Academic {
         items.push(tree_file(&format!("references.bib|{}", l.bibliography), "references.bib"));
     }
@@ -811,7 +825,14 @@ fn build_dual_preview_items(l: &NewProjectPreviewLabels) -> Vec<TreeItem> {
                 tree_file(&format!("main.typ|{}", l.typst_entry), "main.typ"),
             ],
         ),
-        tree_dir(&format!("assets/|{}", l.shared_assets), "assets/", vec![]),
+        tree_dir(
+            &format!("assets/|{}", l.shared_assets),
+            "assets/",
+            vec![
+                tree_dir("assets/images/", "images/", vec![]),
+                tree_dir("assets/diagrams/", "diagrams/", vec![]),
+            ],
+        ),
         tree_file(&format!(".folio/config.toml|{}", l.project_settings), ".folio/config.toml"),
     ]
 }

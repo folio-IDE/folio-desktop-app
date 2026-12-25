@@ -9,7 +9,7 @@ mod pdf_studio_host;
 pub(crate) use self::assets_catalog::{
     AssetCatalogItem, AssetsFormatFilter, scan_workspace_assets,
 };
-pub(crate) use self::diagrams_studio::{KrokiDiagramKind, KrokiOutputFormat};
+pub(crate) use self::diagrams_studio::{DiagramKind, DiagramOutputFormat};
 use crate::authoring::pane_tree::PaneTab;
 use crate::authoring::preview::render_preview_pane;
 use crate::avatars::{AvatarEntry, normalize_email};

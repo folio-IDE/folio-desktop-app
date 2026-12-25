@@ -58,7 +58,6 @@ pub(super) struct AgentUiInputs {
     pub custom_cli_cmd_input: Entity<InputState>,
     pub diagrams_source_input: Entity<EditorState>,
     pub diagrams_filename_input: Entity<InputState>,
-    pub diagrams_endpoint_input: Entity<InputState>,
 }
 
 /// Creates an `InputState` with `placeholder` and binds `InputEvent::Change` to `setter`.
@@ -308,11 +307,6 @@ pub(super) fn init_agent_ui_inputs(
             InputState::new(window, cx)
                 .placeholder("diagram")
                 .default_value("diagram")
-        }),
-        diagrams_endpoint_input: cx.new(|cx| {
-            InputState::new(window, cx)
-                .placeholder("https://kroki.io")
-                .default_value("https://kroki.io")
         }),
     }
 }

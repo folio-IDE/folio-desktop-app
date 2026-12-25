@@ -1,7 +1,6 @@
-//! Diagrams Studio powered by Kroki HTTP API (`https://github.com/yuzutech/kroki`).
+//! Diagrams Studio powered by native Rust renderers (`merman` for Mermaid and `plantuml-core` for `PlantUML`).
 
 use std::path::PathBuf;
-use std::time::Duration;
 
 use folio_settings::i18n::LocalizedMessage;
 use folio_settings::i18n::locales::keys;
@@ -24,48 +23,18 @@ use gpui_kit::gpui::{
 use crate::shell::FolioShell;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum KrokiDiagramKind {
+pub(crate) enum DiagramKind {
     Mermaid,
     PlantUml,
-    D2,
-    Graphviz,
-    Structurizr,
-    Dbml,
-    VegaLite,
 }
 
-impl KrokiDiagramKind {
-    pub(crate) const ALL: [Self; 7] = [
-        Self::Mermaid,
-        Self::PlantUml,
-        Self::D2,
-        Self::Graphviz,
-        Self::Structurizr,
-        Self::Dbml,
-        Self::VegaLite,
-    ];
-
-    pub(crate) const fn slug(self) -> &'static str {
-        match self {
-            Self::Mermaid => "mermaid",
-            Self::PlantUml => "plantuml",
-            Self::D2 => "d2",
-            Self::Graphviz => "graphviz",
-            Self::Structurizr => "structurizr",
-            Self::Dbml => "dbml",
-            Self::VegaLite => "vegalite",
-        }
-    }
+impl DiagramKind {
+    pub(crate) const ALL: [Self; 2] = [Self::Mermaid, Self::PlantUml];
 
     pub(crate) const fn label(self) -> &'static str {
         match self {
             Self::Mermaid => "Mermaid",
             Self::PlantUml => "PlantUML",
-            Self::D2 => "D2",
-            Self::Graphviz => "Graphviz",
-            Self::Structurizr => "Structurizr",
-            Self::Dbml => "DBML",
-            Self::VegaLite => "Vega-Lite",
         }
     }
 
@@ -73,22 +42,17 @@ impl KrokiDiagramKind {
         match self {
             Self::Mermaid => "flowchart LR\n  A[Inicio] --> B[Proceso]\n  B --> C[Resultado]",
             Self::PlantUml => "@startuml\nAlice -> Bob: Solicitud\nBob --> Alice: Respuesta\n@enduml",
-            Self::D2 => "usuario -> api: POST /mermaid/svg\napi -> motor: Render\nmotor -> usuario: Imagen",
-            Self::Graphviz => "digraph G {\n  rankdir=LR;\n  Entrada -> Proceso -> Salida;\n}",
-            Self::Structurizr => "workspace {\n  model {\n    user = person \"Usuario\"\n    sys = softwareSystem \"Folio\"\n    user -> sys \"Edita documentos\"\n  }\n  views {\n    systemContext sys {\n      include *\n      autolayout lr\n    }\n  }\n}",
-            Self::Dbml => "Table users {\n  id integer [primary key]\n  name varchar\n}\nTable posts {\n  id integer [primary key]\n  user_id integer [ref: > users.id]\n}",
-            Self::VegaLite => "{\n  \"$schema\": \"https://vega.github.io/schema/vega-lite/v5.json\",\n  \"data\": {\"values\": [{\"a\": \"A\", \"b\": 28}, {\"a\": \"B\", \"b\": 55}, {\"a\": \"C\", \"b\": 43}]},\n  \"mark\": \"bar\",\n  \"encoding\": {\"x\": {\"field\": \"a\"}, \"y\": {\"field\": \"b\", \"type\": \"quantitative\"}}\n}",
         }
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum KrokiOutputFormat {
+pub(crate) enum DiagramOutputFormat {
     Svg,
     Png,
 }
 
-impl KrokiOutputFormat {
+impl DiagramOutputFormat {
     pub(crate) const fn slug(self) -> &'static str {
         match self {
             Self::Svg => "svg",
@@ -104,14 +68,14 @@ impl KrokiOutputFormat {
     }
 }
 
-struct KrokiRenderOutput {
+struct DiagramRenderOutput {
     path: PathBuf,
     dims: Option<(f32, f32)>,
     bytes: Vec<u8>,
 }
 
 impl FolioShell {
-    /// Opens the Kroki-powered Diagrams Studio view.
+    /// Opens the native Diagrams Studio view.
     pub(crate) fn open_diagrams_studio(&mut self, cx: &mut Context<Self>) {
         self.diagrams_studio_open = true;
         self.assets_catalog_open = false;
@@ -124,93 +88,69 @@ impl FolioShell {
         cx.notify();
     }
 
-    /// Sends the active diagram source to the configured Kroki endpoint and caches the preview.
-    pub(crate) fn render_kroki_diagram(&mut self, cx: &mut Context<Self>) {
+    /// Renders the active diagram source natively in Rust (`merman` or `plantuml-core`) and caches the preview.
+    pub(crate) fn render_diagram(&mut self, cx: &mut Context<Self>) {
         let source = self.diagrams_source_input.read(cx).value().to_string();
         if source.trim().is_empty() {
             return;
         }
-        let endpoint = self
-            .diagrams_endpoint_input
-            .read(cx)
-            .value()
-            .trim()
-            .trim_end_matches('/')
-            .to_owned();
-        let endpoint = if endpoint.is_empty() {
-            "https://kroki.io".to_owned()
-        } else {
-            endpoint
-        };
-        let engine_slug = self.diagrams_engine.slug();
-        let fmt_slug = self.diagrams_output_format.slug();
-        let url = if engine_slug == "mermaid" && fmt_slug == "svg" {
-            format!("{endpoint}/{engine_slug}/{fmt_slug}?static")
-        } else {
-            format!("{endpoint}/{engine_slug}/{fmt_slug}")
-        };
-        let payload = if engine_slug == "mermaid" {
-            serde_json::json!({
-                "diagram_source": source,
-                "diagram_options": {
-                    "html-labels": false,
-                    "flowchart_html-labels": false,
-                    "flowchart-html-labels": false,
-                }
-            })
-        } else {
-            serde_json::json!({
-                "diagram_source": source,
-            })
-        };
+        let kind = self.diagrams_engine;
+        let fmt = self.diagrams_output_format;
+        let ext = fmt.slug().to_owned();
 
         self.diagrams_rendering = true;
         self.diagrams_error = None;
         self.diagrams_status_note = None;
         cx.notify();
 
-        let ext = fmt_slug.to_owned();
         cx.spawn(async move |this, cx| {
-            let result: Result<KrokiRenderOutput, String> = cx
+            let result: Result<DiagramRenderOutput, String> = cx
                 .background_executor()
                 .spawn(async move {
-                    let client = reqwest::blocking::Client::builder()
-                        .timeout(Duration::from_secs(20))
-                        .build()
-                        .map_err(|e| format!("HTTP client error: {e}"))?;
-                    let body = serde_json::to_vec(&payload)
-                        .map_err(|e| format!("Failed encoding Kroki JSON payload: {e}"))?;
-                    let resp = client
-                        .post(&url)
-                        .header("Content-Type", "application/json")
-                        .body(body)
-                        .send()
-                        .map_err(|e| format!("Kroki request failed ({url}): {e}"))?;
-                    let status = resp.status();
-                    if !status.is_success() {
-                        let msg = resp.text().unwrap_or_default();
-                        return Err(format!("Kroki returned {status}: {}", msg.trim()));
-                    }
-                    let bytes = resp
-                        .bytes()
-                        .map_err(|e| format!("Failed reading Kroki body: {e}"))?
-                        .to_vec();
+                    let bytes = match (kind, fmt) {
+                        (DiagramKind::Mermaid, DiagramOutputFormat::Svg) => {
+                            let out = merman::Renderer::new()
+                                .render_svg(&source)
+                                .map_err(|e| format!("Mermaid render error: {e}"))?;
+                            out.svg().as_bytes().to_vec()
+                        }
+                        (DiagramKind::Mermaid, DiagramOutputFormat::Png) => {
+                            let out = merman::Renderer::new()
+                                .render_png(&source)
+                                .map_err(|e| format!("Mermaid PNG render error: {e}"))?;
+                            out.into_bytes()
+                        }
+                        (DiagramKind::PlantUml, DiagramOutputFormat::Svg) => {
+                            let svg = plantuml_core::render(&source)
+                                .map_err(|e| format!("PlantUML render error: {e}"))?;
+                            svg.into_bytes()
+                        }
+                        (DiagramKind::PlantUml, DiagramOutputFormat::Png) => {
+                            let svg = plantuml_core::render(&source)
+                                .map_err(|e| format!("PlantUML render error: {e}"))?;
+                            svg_to_png(&svg)?
+                        }
+                    };
                     let stamp = std::time::SystemTime::now()
                         .duration_since(std::time::UNIX_EPOCH)
                         .map_or(0, |d| d.as_millis());
                     let temp_path = std::env::temp_dir()
-                        .join(format!("folio-kroki-{}-{stamp}.{ext}", std::process::id()));
+                        .join(format!("folio-diagram-{}-{stamp}.{ext}", std::process::id()));
                     std::fs::write(&temp_path, &bytes)
                         .map_err(|e| format!("Failed writing preview file: {e}"))?;
                     let dims = detect_diagram_dimensions(&temp_path, &bytes, &ext);
-                    Ok(KrokiRenderOutput { path: temp_path, dims, bytes })
+                    Ok(DiagramRenderOutput {
+                        path: temp_path,
+                        dims,
+                        bytes,
+                    })
                 })
                 .await;
 
             let _ = this.update(cx, |shell, cx| {
                 shell.diagrams_rendering = false;
                 match result {
-                    Ok(KrokiRenderOutput { path, dims, bytes }) => {
+                    Ok(DiagramRenderOutput { path, dims, bytes }) => {
                         shell.diagrams_preview_path = Some(path);
                         shell.diagrams_preview_dims = dims;
                         shell.diagrams_preview_bytes = Some(bytes);
@@ -227,7 +167,7 @@ impl FolioShell {
         .detach();
     }
 
-    pub(crate) fn save_kroki_diagram_to_assets(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn save_diagram_to_assets(&mut self, cx: &mut Context<Self>) {
         let Some(bytes) = self.diagrams_preview_bytes.as_ref() else {
             return;
         };
@@ -297,7 +237,7 @@ impl FolioShell {
         let save_lbl = self.t(&LocalizedMessage::new(keys::IDE_DIAGRAMS_SAVE_ASSET));
         let copy_lbl = self.t(&LocalizedMessage::new(keys::IDE_DIAGRAMS_COPY_SNIPPET));
 
-        let engine_idx = KrokiDiagramKind::ALL
+        let engine_idx = DiagramKind::ALL
             .iter()
             .position(|&k| k == self.diagrams_engine)
             .unwrap_or(0);
@@ -306,7 +246,7 @@ impl FolioShell {
             .xsmall()
             .selected_index(engine_idx)
             .on_click(cx.listener(|this, idx: &usize, win, cx| {
-                if let Some(&kind) = KrokiDiagramKind::ALL.get(*idx) {
+                if let Some(&kind) = DiagramKind::ALL.get(*idx) {
                     this.diagrams_engine = kind;
                     this.diagrams_source_input.update(cx, |input, cx| {
                         input.set_value(kind.sample_source(), win, cx);
@@ -315,25 +255,25 @@ impl FolioShell {
                     cx.notify();
                 }
             }));
-        for kind in KrokiDiagramKind::ALL {
+        for kind in DiagramKind::ALL {
             engine_tabs = engine_tabs.child(Tab::new().label(kind.label()));
         }
 
-        let fmt_idx = usize::from(self.diagrams_output_format == KrokiOutputFormat::Png);
+        let fmt_idx = usize::from(self.diagrams_output_format == DiagramOutputFormat::Png);
         let fmt_tabs = TabBar::new("diagrams-format-tabs")
             .pill()
             .xsmall()
             .selected_index(fmt_idx)
             .on_click(cx.listener(|this, idx: &usize, _, cx| {
                 this.diagrams_output_format = if *idx == 1 {
-                    KrokiOutputFormat::Png
+                    DiagramOutputFormat::Png
                 } else {
-                    KrokiOutputFormat::Svg
+                    DiagramOutputFormat::Svg
                 };
                 cx.notify();
             }))
-            .child(Tab::new().label(KrokiOutputFormat::Svg.label()))
-            .child(Tab::new().label(KrokiOutputFormat::Png.label()));
+            .child(Tab::new().label(DiagramOutputFormat::Svg.label()))
+            .child(Tab::new().label(DiagramOutputFormat::Png.label()));
 
         let has_preview = self.diagrams_preview_bytes.is_some();
         let has_ws = self.workspace.is_some();
@@ -373,7 +313,7 @@ impl FolioShell {
                                     .text_color(cx.theme().foreground)
                                     .child(title),
                             )
-                            .child(Tag::secondary().xsmall().child("Kroki API")),
+                            .child(Tag::secondary().xsmall().child("Rust Native")),
                     )
                     .child(
                         div()
@@ -381,12 +321,7 @@ impl FolioShell {
                             .items_center()
                             .gap_2()
                             .child(
-                                div().w(px(160.0)).child(
-                                    Input::new(&self.diagrams_endpoint_input).xsmall(),
-                                ),
-                            )
-                            .child(
-                                div().w(px(120.0)).child(
+                                div().w(px(140.0)).child(
                                     Input::new(&self.diagrams_filename_input).xsmall(),
                                 ),
                             )
@@ -399,7 +334,7 @@ impl FolioShell {
                                     .icon(LucideIcon::Play)
                                     .label(render_lbl)
                                     .on_click(cx.listener(|this, _, _, cx| {
-                                        this.render_kroki_diagram(cx);
+                                        this.render_diagram(cx);
                                     })),
                             )
                             .child(
@@ -410,7 +345,7 @@ impl FolioShell {
                                     .icon(LucideIcon::Download)
                                     .label(save_lbl)
                                     .on_click(cx.listener(|this, _, _, cx| {
-                                        this.save_kroki_diagram_to_assets(cx);
+                                        this.save_diagram_to_assets(cx);
                                     })),
                             )
                             .child(
@@ -700,4 +635,23 @@ fn sanitize_diagram_stem(raw: &str) -> String {
     } else {
         trimmed.to_owned()
     }
+}
+
+#[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+fn svg_to_png(svg: &str) -> Result<Vec<u8>, String> {
+    let mut opt = resvg::usvg::Options::default();
+    opt.fontdb_mut().load_system_fonts();
+    let tree = resvg::usvg::Tree::from_str(svg, &opt)
+        .map_err(|e| format!("SVG parse error: {e}"))?;
+    let size = tree.size();
+    let scale = 2.0_f32;
+    let width = (size.width() * scale).ceil().max(1.0) as u32;
+    let height = (size.height() * scale).ceil().max(1.0) as u32;
+    let mut pixmap = resvg::tiny_skia::Pixmap::new(width, height)
+        .ok_or_else(|| "Failed allocating PNG pixmap".to_owned())?;
+    let transform = resvg::tiny_skia::Transform::from_scale(scale, scale);
+    resvg::render(&tree, transform, &mut pixmap.as_mut());
+    pixmap
+        .encode_png()
+        .map_err(|e| format!("PNG encode error: {e}"))
 }

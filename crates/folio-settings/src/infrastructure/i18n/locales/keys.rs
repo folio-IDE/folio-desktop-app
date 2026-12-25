@@ -865,3 +865,39 @@ pub const PROJ_FILES_GIT_ORDER_TITLE: MessageKey =
 /// Project Settings: Git uncommitted order change description.
 pub const PROJ_FILES_GIT_ORDER_DESC: MessageKey =
     MessageKey::from_static("project_settings.files.git_order_desc");
+/// Explorer: new file added to end of folder when manual order is active (`name`, `folder`).
+pub const EXPLORER_MANUAL_ORDER_ADDED_TITLE: MessageKey =
+    MessageKey::from_static("explorer.manual_order_added_title");
+/// Explorer: description for new file added under manual order.
+pub const EXPLORER_MANUAL_ORDER_ADDED_DESC: MessageKey =
+    MessageKey::from_static("explorer.manual_order_added_desc");
+/// Explorer: duplicate name warning title.
+pub const EXPLORER_DUPLICATE_NAME_TITLE: MessageKey =
+    MessageKey::from_static("explorer.duplicate_name_title");
+/// Explorer: duplicate name warning description (`name`).
+pub const EXPLORER_DUPLICATE_NAME_DESC: MessageKey =
+    MessageKey::from_static("explorer.duplicate_name_desc");
+/// Explorer: confirm delete file prompt (`name`).
+pub const EXPLORER_DELETE_FILE_MSG: MessageKey =
+    MessageKey::from_static("explorer.delete_file_msg");
+/// Explorer: confirm delete folder prompt (`name`, `count`).
+pub const EXPLORER_DELETE_FOLDER_MSG: MessageKey =
+    MessageKey::from_static("explorer.delete_folder_msg");
+/// Explorer: don't ask again checkbox label for delete confirmation.
+pub const EXPLORER_DELETE_SKIP_CONFIRM: MessageKey =
+    MessageKey::from_static("explorer.delete_skip_confirm");
+/// Explorer: delete confirmation button label.
+pub const EXPLORER_DELETE_BTN: MessageKey =
+    MessageKey::from_static("explorer.delete_btn");
+/// Explorer: cancel button label.
+pub const EXPLORER_CANCEL_BTN: MessageKey =
+    MessageKey::from_static("explorer.cancel_btn");
+/// Explorer: deleted notification title (`name`).
+pub const EXPLORER_DELETED_TITLE: MessageKey =
+    MessageKey::from_static("explorer.deleted_title");
+/// Explorer: deleted notification description.
+pub const EXPLORER_DELETED_DESC: MessageKey =
+    MessageKey::from_static("explorer.deleted_desc");
+/// Explorer: undo delete button label.
+pub const EXPLORER_UNDO_DELETE: MessageKey =
+    MessageKey::from_static("explorer.undo_delete");

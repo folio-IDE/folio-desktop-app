@@ -7,6 +7,7 @@ use folio_settings::i18n::locales::keys;
 use gpui_kit::assets::IconName as LucideIcon;
 use gpui_kit::base::StyledExt as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
+use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::input::Input;
 use gpui_kit::component::{ActiveTheme as _, Icon, IconName, Sizable as _};
 use gpui_kit::gpui::{
@@ -104,15 +105,33 @@ impl FolioShell {
             )
     }
 
+    #[expect(clippy::too_many_lines)]
     pub(crate) fn render_explorer_prompt_bar(
         &self,
         prompt: &ExplorerPromptKind,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
-        if let ExplorerPromptKind::DeleteConfirm { target, .. } = prompt {
+        if let ExplorerPromptKind::DeleteConfirm { target, is_dir } = prompt {
             let name = target
                 .file_name()
                 .map_or_else(|| target.display().to_string(), |n| n.to_string_lossy().into_owned());
+            let confirm_msg = if *is_dir {
+                let count = self
+                    .workspace
+                    .as_ref()
+                    .and_then(|ws| std::fs::read_dir(ws.root().join(target)).ok())
+                    .map_or(0, Iterator::count);
+                self.t(
+                    &LocalizedMessage::new(keys::EXPLORER_DELETE_FOLDER_MSG)
+                        .with_arg("name", name)
+                        .with_arg("count", i64::try_from(count).unwrap_or(i64::MAX)),
+                )
+            } else {
+                self.t(&LocalizedMessage::new(keys::EXPLORER_DELETE_FILE_MSG).with_arg("name", name))
+            };
+            let skip_lbl = self.t(&LocalizedMessage::new(keys::EXPLORER_DELETE_SKIP_CONFIRM));
+            let cancel_lbl = self.t(&LocalizedMessage::new(keys::EXPLORER_CANCEL_BTN));
+            let delete_lbl = self.t(&LocalizedMessage::new(keys::EXPLORER_DELETE_BTN));
             return div()
                 .w_full()
                 .v_flex()
@@ -126,8 +145,16 @@ impl FolioShell {
                     div()
                         .text_xs()
                         .text_color(cx.theme().foreground)
-                        .truncate()
-                        .child(format!("Delete \"{name}\"?")),
+                        .child(confirm_msg),
+                )
+                .child(
+                    Checkbox::new("explorer-delete-skip-confirm")
+                        .checked(self.explorer_delete_skip_confirm)
+                        .label(skip_lbl)
+                        .on_click(cx.listener(|this, checked: &bool, _, cx| {
+                            this.explorer_delete_skip_confirm = *checked;
+                            cx.notify();
+                        })),
                 )
                 .child(
                     div()
@@ -138,8 +165,9 @@ impl FolioShell {
                             Button::new("explorer-delete-cancel")
                                 .ghost()
                                 .xsmall()
-                                .label("Cancel")
+                                .label(cancel_lbl)
                                 .on_click(cx.listener(|this, _, _, cx| {
+                                    this.explorer_delete_skip_confirm = false;
                                     this.cancel_explorer_prompt(cx);
                                 })),
                         )
@@ -147,7 +175,7 @@ impl FolioShell {
                             Button::new("explorer-delete-confirm")
                                 .danger()
                                 .xsmall()
-                                .label("Delete")
+                                .label(delete_lbl)
                                 .on_click(cx.listener(|this, _, win, cx| {
                                     this.confirm_explorer_prompt(win, cx);
                                 })),
@@ -381,13 +409,8 @@ impl FolioShell {
                 LucideIcon::Trash,
                 "Delete…",
                 true,
-                Box::new(cx.listener(move |this, _, _, cx| {
-                    this.explorer_context_menu = None;
-                    this.explorer_prompt = Some(ExplorerPromptKind::DeleteConfirm {
-                        target: p_del.clone(),
-                        is_dir,
-                    });
-                    cx.notify();
+                Box::new(cx.listener(move |this, _, win, cx| {
+                    this.request_delete_explorer_path(p_del.clone(), is_dir, win, cx);
                 })),
             ));
 

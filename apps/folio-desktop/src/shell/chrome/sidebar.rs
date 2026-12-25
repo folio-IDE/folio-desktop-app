@@ -19,12 +19,57 @@ use gpui_kit::component::tree::tree;
 use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    Context, FontWeight, IntoElement, ParentElement as _, SharedString, Styled as _, div, px,
+    AppContext as _, Context, FontWeight, InteractiveElement as _, IntoElement, ParentElement as _,
+    Render, SharedString, StatefulInteractiveElement as _, Styled as _, Window, div, px,
 };
 
 
 
 use super::{FolioShell, SidebarMode};
+
+#[derive(Clone)]
+struct DraggedExplorerEntry {
+    rel_path: PathBuf,
+    is_dir: bool,
+    name: String,
+}
+
+struct DraggedExplorerPreview {
+    is_dir: bool,
+    name: String,
+}
+
+impl Render for DraggedExplorerPreview {
+    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .px_2p5()
+            .py_1()
+            .rounded(cx.theme().radius)
+            .border_1()
+            .border_color(cx.theme().primary)
+            .bg(cx.theme().background)
+            .shadow_md()
+            .h_flex()
+            .items_center()
+            .gap_1p5()
+            .child(
+                Icon::new(if self.is_dir {
+                    LucideIcon::Folder
+                } else {
+                    LucideIcon::FileText
+                })
+                .xsmall()
+                .text_color(cx.theme().primary),
+            )
+            .child(
+                div()
+                    .text_xs()
+                    .font_weight(FontWeight::MEDIUM)
+                    .text_color(cx.theme().foreground)
+                    .child(self.name.clone()),
+            )
+    }
+}
 
 impl FolioShell {
     #[allow(dead_code)]
@@ -331,6 +376,19 @@ impl FolioShell {
                 let click_path = rel_path.clone();
                 let ctx_entity = shell_entity.clone();
                 let ctx_path = rel_path.clone();
+                let drag_payload = DraggedExplorerEntry {
+                    rel_path: rel_path.clone(),
+                    is_dir: is_folder,
+                    name: name.clone(),
+                };
+                let drop_entity = shell_entity.clone();
+                let drop_target_dir = if is_folder {
+                    rel_path.clone()
+                } else {
+                    rel_path
+                        .parent()
+                        .map_or_else(PathBuf::new, PathBuf::from)
+                };
                 let file_diag_count = if is_folder {
                     0
                 } else {
@@ -342,6 +400,22 @@ impl FolioShell {
                     .px_1p5()
                     .rounded(cx.theme().radius)
                     .selected(is_active)
+                    .on_drag(drag_payload, |dragged, _, _, cx| {
+                        let is_dir = dragged.is_dir;
+                        let name = dragged.name.clone();
+                        cx.new(|_| DraggedExplorerPreview { is_dir, name })
+                    })
+                    .drag_over::<DraggedExplorerEntry>(|style, _, _, cx| {
+                        style.bg(cx.theme().primary.opacity(0.14))
+                    })
+                    .on_drop(move |dragged: &DraggedExplorerEntry, win, app| {
+                        let from = dragged.rel_path.clone();
+                        let from_is_dir = dragged.is_dir;
+                        let target_dir = drop_target_dir.clone();
+                        drop_entity.update(app, |this, cx| {
+                            this.move_explorer_path(&from, from_is_dir, &target_dir, win, cx);
+                        });
+                    })
                     .when(!is_folder, |el| {
                         el.on_click(move |_, win, app| {
                             click_entity.update(app, |this, cx| {

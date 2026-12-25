@@ -371,6 +371,7 @@ impl FolioShell {
             expanded_dirs: BTreeSet::new(),
             explorer_context_menu: None,
             explorer_prompt: None,
+            explorer_delete_skip_confirm: false,
             explorer_input: ui.explorer_input,
             _explorer_input_sub: ui.explorer_input_sub,
             git_branch: None,

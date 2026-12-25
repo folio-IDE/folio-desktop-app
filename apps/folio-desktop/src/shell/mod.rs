@@ -367,6 +367,7 @@ pub struct FolioShell {
     pub(crate) explorer_context_menu:
         Option<(PathBuf, bool, gpui_kit::gpui::Point<gpui_kit::gpui::Pixels>)>,
     pub(crate) explorer_prompt: Option<ExplorerPromptKind>,
+    pub(crate) explorer_delete_skip_confirm: bool,
     pub(crate) explorer_input: Entity<InputState>,
     pub(crate) _explorer_input_sub: Subscription,
     pub(crate) git_branch: Option<String>,

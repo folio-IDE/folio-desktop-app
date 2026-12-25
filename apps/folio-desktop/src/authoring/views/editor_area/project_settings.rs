@@ -784,7 +784,7 @@ impl FolioShell {
     }
 }
 
-fn is_orderable_doc_path(rel: &str) -> bool {
+pub(crate) fn is_orderable_doc_path(rel: &str) -> bool {
     let lower = rel.to_ascii_lowercase();
     if lower.starts_with(".folio/")
         || lower.starts_with("templates/")

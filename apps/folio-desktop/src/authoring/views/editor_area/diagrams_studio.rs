@@ -526,8 +526,7 @@ impl FolioShell {
                 .overflow_scrollbar()
                 .child(
                     div()
-                        .min_w_full()
-                        .min_h_full()
+                        .w_full()
                         .p_6()
                         .flex()
                         .items_center()
@@ -572,6 +571,7 @@ impl FolioShell {
             .child(
                 div()
                     .w_full()
+                    .flex_shrink_0()
                     .px_3()
                     .py_1p5()
                     .border_b_1()
@@ -668,6 +668,7 @@ impl FolioShell {
             .child(div().flex_1().min_h_0().w_full().child(body))
     }
 
+    #[expect(clippy::too_many_lines)]
     fn render_diagrams_folder_bar(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let ws = self.workspace.as_ref()?;
         let (exists, files) = scan_diagrams_dir(ws.root());
@@ -773,7 +774,17 @@ impl FolioShell {
             row = row.child(btn);
         }
 
-        Some(row.into_any_element())
+        Some(
+            div()
+                .w_full()
+                .h(px(34.0))
+                .flex_shrink_0()
+                .border_b_1()
+                .border_color(cx.theme().border)
+                .bg(cx.theme().background)
+                .child(row.h_full())
+                .into_any_element(),
+        )
     }
 
     #[expect(clippy::too_many_lines)]
@@ -1240,6 +1251,18 @@ mod tests {
 
         let png = svg_to_png(&svg)?;
         assert!(png.starts_with(b"\x89PNG"));
+        Ok(())
+    }
+
+    #[test]
+    fn renders_mermaid_class_diagram_natively() -> Result<(), String> {
+        let src = "classDiagram\n  direction TB\n  namespace GestionClientesYPedidos {\n    class Cliente {\n      -UUID id\n      -String nombreCompleto\n    }\n  }";
+        let svg = merman::Renderer::new()
+            .render_svg(src)
+            .map_err(|e| e.to_string())?;
+        let text = svg.svg();
+        eprintln!("SVG_LEN={} HEAD={}", text.len(), &text[..text.len().min(300)]);
+        assert!(text.contains("<svg"));
         Ok(())
     }
 }

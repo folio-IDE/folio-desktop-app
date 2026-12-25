@@ -318,6 +318,7 @@ _version: 1
 "ide.diagrams.rendering": "Renderizando diagrama..."
 "ide.diagrams.save_asset": "Guardar en assets/"
 "ide.diagrams.copy_snippet": "Copiar snippet"
+"ide.diagrams.copy_code": "Copiar código"
 "ide.diagrams.empty_preview": "Escribe el código del diagrama y pulsa Renderizar para previsualizar."
 "ide.diagrams.saved_note": "Guardado en {path}"
 "ide.diagrams.create_dir": "Crear assets/diagrams/"

@@ -781,6 +781,9 @@ pub const IDE_DIAGRAMS_SAVE_ASSET: MessageKey =
 /// IDE Diagrams Studio: copy snippet button label.
 pub const IDE_DIAGRAMS_COPY_SNIPPET: MessageKey =
     MessageKey::from_static("ide.diagrams.copy_snippet");
+/// IDE Diagrams Studio: copy diagram source code button label.
+pub const IDE_DIAGRAMS_COPY_CODE: MessageKey =
+    MessageKey::from_static("ide.diagrams.copy_code");
 /// IDE Diagrams Studio: empty preview hint.
 pub const IDE_DIAGRAMS_EMPTY_PREVIEW: MessageKey =
     MessageKey::from_static("ide.diagrams.empty_preview");

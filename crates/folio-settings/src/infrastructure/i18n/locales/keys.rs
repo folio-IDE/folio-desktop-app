@@ -805,3 +805,33 @@ pub const IDE_DIAGRAMS_TAB_PREVIEW: MessageKey =
 /// IDE Diagrams Studio: right-pane saved diagrams folder tab label.
 pub const IDE_DIAGRAMS_TAB_SAVED: MessageKey =
     MessageKey::from_static("ide.diagrams.tab_saved");
+/// Project Settings: Files and order heading.
+pub const PROJ_FILES_HEADING: MessageKey =
+    MessageKey::from_static("project_settings.files.heading");
+/// Project Settings: Files and order subtitle.
+pub const PROJ_FILES_SUBTITLE: MessageKey =
+    MessageKey::from_static("project_settings.files.subtitle");
+/// Project Settings: Add file button label.
+pub const PROJ_FILES_ADD_FILE: MessageKey =
+    MessageKey::from_static("project_settings.files.add_file");
+/// Project Settings: Pending reorder default title.
+pub const PROJ_FILES_PENDING_TITLE: MessageKey =
+    MessageKey::from_static("project_settings.files.pending_title");
+/// Project Settings: Pending reorder before-target title (`moved`, `target`).
+pub const PROJ_FILES_PENDING_BEFORE: MessageKey =
+    MessageKey::from_static("project_settings.files.pending_before");
+/// Project Settings: Pending reorder subtitle.
+pub const PROJ_FILES_PENDING_SUBTITLE: MessageKey =
+    MessageKey::from_static("project_settings.files.pending_subtitle");
+/// Project Settings: Apply order button label.
+pub const PROJ_FILES_APPLY_ORDER: MessageKey =
+    MessageKey::from_static("project_settings.files.apply_order");
+/// Project Settings: Cancel order button label.
+pub const PROJ_FILES_CANCEL: MessageKey =
+    MessageKey::from_static("project_settings.files.cancel");
+/// Project Settings: Files count (`count`).
+pub const PROJ_FILES_COUNT: MessageKey =
+    MessageKey::from_static("project_settings.files.count");
+/// Project Settings: Order badge (`pos`).
+pub const PROJ_FILES_POS: MessageKey =
+    MessageKey::from_static("project_settings.files.pos");

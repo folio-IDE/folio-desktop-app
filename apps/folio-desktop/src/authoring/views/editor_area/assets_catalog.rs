@@ -146,6 +146,7 @@ impl FolioShell {
         self.assets_thumb_loading.clear();
         self.assets_thumb_failed.clear();
         self.assets_catalog_open = true;
+        self.project_settings_open = false;
         self.diagrams_studio_open = false;
         self.doc_viewer_open = false;
         self.pdf_studio.open = false;

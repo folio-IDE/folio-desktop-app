@@ -153,16 +153,21 @@ impl FolioShell {
         let in_style = !self.settings_open
             && !self.assets_catalog_open
             && !self.diagrams_studio_open
+            && !self.project_settings_open
             && (self.pdf_studio.open || active_rel.ends_with("style.typ"));
-        let in_proj_cfg = !self.assets_catalog_open
+        let in_proj_cfg = !self.settings_open
+            && !self.assets_catalog_open
             && !self.diagrams_studio_open
-            && (active_rel == ".folio/config.toml" || active_rel == "doc.toml");
+            && (self.project_settings_open
+                || active_rel == ".folio/config.toml"
+                || active_rel == "doc.toml");
         let in_doc = !self.settings_open
             && !self.assets_catalog_open
             && !self.diagrams_studio_open
+            && !self.project_settings_open
             && self.doc_viewer_open;
-        let in_assets = !self.settings_open && self.assets_catalog_open;
-        let in_diagrams = !self.settings_open && self.diagrams_studio_open;
+        let in_assets = !self.settings_open && !self.project_settings_open && self.assets_catalog_open;
+        let in_diagrams = !self.settings_open && !self.project_settings_open && self.diagrams_studio_open;
 
         div()
             .w_full()
@@ -241,10 +246,8 @@ impl FolioShell {
                 self.t(&LocalizedMessage::new(keys::IDE_NAV_PROJECT_SETTINGS)),
                 None,
                 in_proj_cfg,
-                cx.listener(|this, _, win, cx| {
-                    if !this.open_workspace_rel_if_exists(Path::new(".folio/config.toml"), win, cx) {
-                        this.open_workspace_rel_if_exists(Path::new("doc.toml"), win, cx);
-                    }
+                cx.listener(|this, _, _, cx| {
+                    this.open_project_settings(cx);
                 }),
                 cx,
             ))

@@ -799,3 +799,9 @@ pub const IDE_DIAGRAMS_MISSING_DIR: MessageKey =
 /// IDE Diagrams Studio: open draw.io tooltip/recommendation.
 pub const IDE_DIAGRAMS_DRAWIO_TIP: MessageKey =
     MessageKey::from_static("ide.diagrams.drawio_tip");
+/// IDE Diagrams Studio: right-pane live preview tab label.
+pub const IDE_DIAGRAMS_TAB_PREVIEW: MessageKey =
+    MessageKey::from_static("ide.diagrams.tab_preview");
+/// IDE Diagrams Studio: right-pane saved diagrams folder tab label.
+pub const IDE_DIAGRAMS_TAB_SAVED: MessageKey =
+    MessageKey::from_static("ide.diagrams.tab_saved");

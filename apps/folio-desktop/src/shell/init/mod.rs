@@ -163,6 +163,11 @@ impl FolioShell {
             diagrams_preview_dims: None,
             diagrams_preview_bytes: None,
             diagrams_zoom_pct: 100,
+            diagrams_right_tab:
+                crate::authoring::views::editor_area::DiagramsRightTab::Preview,
+            diagrams_saved_preview_path: None,
+            diagrams_saved_preview_dims: None,
+            diagrams_saved_zoom_pct: 100,
             diagrams_rendering: false,
             diagrams_error: None,
             diagrams_status_note: None,

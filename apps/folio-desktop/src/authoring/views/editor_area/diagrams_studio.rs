@@ -47,6 +47,12 @@ impl DiagramKind {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum DiagramsRightTab {
+    Preview,
+    Saved,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum DiagramOutputFormat {
     Svg,
     Png,
@@ -98,6 +104,7 @@ impl FolioShell {
         let fmt = self.diagrams_output_format;
         let ext = fmt.slug().to_owned();
 
+        self.diagrams_right_tab = DiagramsRightTab::Preview;
         self.diagrams_rendering = true;
         self.diagrams_error = None;
         self.diagrams_status_note = None;
@@ -240,10 +247,10 @@ impl FolioShell {
             .unwrap_or("svg")
             .to_ascii_lowercase();
         let dims = detect_diagram_dimensions(&path, &bytes, &ext);
-        self.diagrams_preview_path = Some(path);
-        self.diagrams_preview_dims = dims;
-        self.diagrams_preview_bytes = Some(bytes);
-        self.diagrams_zoom_pct = compute_fit_zoom_pct(dims, 720.0, 560.0);
+        self.diagrams_saved_preview_path = Some(path);
+        self.diagrams_saved_preview_dims = dims;
+        self.diagrams_saved_zoom_pct = compute_fit_zoom_pct(dims, 720.0, 560.0);
+        self.diagrams_right_tab = DiagramsRightTab::Saved;
         self.diagrams_error = None;
         cx.notify();
     }
@@ -482,87 +489,159 @@ impl FolioShell {
 
     #[expect(clippy::too_many_lines)]
     fn render_diagrams_preview_pane(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        let body: AnyElement = if self.diagrams_rendering {
-            div()
-                .size_full()
-                .flex()
-                .items_center()
-                .justify_center()
-                .gap_2()
-                .child(Spinner::new().small().color(cx.theme().primary))
-                .child(
+        let (dir_exists, saved_files) = self
+            .workspace
+            .as_ref()
+            .map_or((false, Vec::new()), |ws| scan_diagrams_dir(ws.root()));
+        let saved_count = saved_files.len();
+
+        let (active_zoom_pct, has_zoom_target) = match self.diagrams_right_tab {
+            DiagramsRightTab::Preview => (
+                self.diagrams_zoom_pct.clamp(25, 300),
+                self.diagrams_preview_path.is_some(),
+            ),
+            DiagramsRightTab::Saved => (
+                self.diagrams_saved_zoom_pct.clamp(25, 300),
+                self.diagrams_saved_preview_path.is_some(),
+            ),
+        };
+
+        let body: AnyElement = match self.diagrams_right_tab {
+            DiagramsRightTab::Preview => {
+                if self.diagrams_rendering {
                     div()
-                        .text_sm()
-                        .text_color(cx.theme().muted_foreground)
-                        .child(self.t(&LocalizedMessage::new(keys::IDE_DIAGRAMS_RENDERING))),
-                )
-                .into_any_element()
-        } else if let Some(ref err) = self.diagrams_error {
-            div()
-                .size_full()
-                .flex()
-                .items_center()
-                .justify_center()
-                .p_6()
-                .child(
-                    div()
-                        .max_w(px(480.0))
-                        .p_4()
-                        .rounded(cx.theme().radius_lg)
-                        .border_1()
-                        .border_color(cx.theme().danger.opacity(0.45))
-                        .bg(cx.theme().danger.opacity(0.08))
-                        .text_xs()
-                        .text_color(cx.theme().danger)
-                        .child(SharedString::from(err.clone())),
-                )
-                .into_any_element()
-        } else if let Some(ref path) = self.diagrams_preview_path {
-            let zoom_pct = self.diagrams_zoom_pct.clamp(25, 300);
-            let (disp_w, disp_h) = scaled_diagram_box(self.diagrams_preview_dims, zoom_pct);
-            div()
-                .id("diagrams-preview-scroll")
-                .size_full()
-                .overflow_scrollbar()
-                .child(
-                    div()
-                        .w_full()
-                        .p_6()
+                        .size_full()
                         .flex()
                         .items_center()
                         .justify_center()
+                        .gap_2()
+                        .child(Spinner::new().small().color(cx.theme().primary))
                         .child(
                             div()
+                                .text_sm()
+                                .text_color(cx.theme().muted_foreground)
+                                .child(self.t(&LocalizedMessage::new(keys::IDE_DIAGRAMS_RENDERING))),
+                        )
+                        .into_any_element()
+                } else if let Some(ref err) = self.diagrams_error {
+                    div()
+                        .size_full()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .p_6()
+                        .child(
+                            div()
+                                .max_w(px(480.0))
                                 .p_4()
                                 .rounded(cx.theme().radius_lg)
                                 .border_1()
+                                .border_color(cx.theme().danger.opacity(0.45))
+                                .bg(cx.theme().danger.opacity(0.08))
+                                .text_xs()
+                                .text_color(cx.theme().danger)
+                                .child(SharedString::from(err.clone())),
+                        )
+                        .into_any_element()
+                } else if let Some(ref path) = self.diagrams_preview_path {
+                    Self::render_zoomable_diagram_canvas(
+                        "diagrams-preview-scroll",
+                        path,
+                        self.diagrams_preview_dims,
+                        active_zoom_pct,
+                        cx,
+                    )
+                } else {
+                    self.render_diagrams_empty_card(dir_exists, cx)
+                }
+            }
+            DiagramsRightTab::Saved => {
+                if let Some(ref saved_path) = self.diagrams_saved_preview_path {
+                    let saved_name = saved_path
+                        .file_name()
+                        .and_then(|n| n.to_str())
+                        .unwrap_or("diagram")
+                        .to_owned();
+                    div()
+                        .size_full()
+                        .v_flex()
+                        .child(
+                            div()
+                                .w_full()
+                                .h(px(34.0))
+                                .flex_shrink_0()
+                                .px_3()
+                                .border_b_1()
                                 .border_color(cx.theme().border)
-                                .bg(gpui_kit::gpui::rgb(0x00FF_FFFF))
-                                .shadow_sm()
-                                .overflow_hidden()
+                                .bg(cx.theme().background)
+                                .h_flex()
+                                .items_center()
+                                .justify_between()
+                                .gap_2()
                                 .child(
-                                    img(path.clone())
-                                        .w(px(disp_w))
-                                        .h(px(disp_h))
-                                        .object_fit(ObjectFit::Contain),
+                                    Button::new("diagrams-saved-back-btn")
+                                        .ghost()
+                                        .xsmall()
+                                        .icon(LucideIcon::ArrowLeft)
+                                        .label(saved_name)
+                                        .on_click(cx.listener(|this, _, _, cx| {
+                                            this.diagrams_saved_preview_path = None;
+                                            this.diagrams_saved_preview_dims = None;
+                                            cx.notify();
+                                        })),
+                                )
+                                .child(
+                                    Button::new("diagrams-saved-drawio-btn")
+                                        .outline()
+                                        .xsmall()
+                                        .icon(LucideIcon::ExternalLink)
+                                        .label("draw.io")
+                                        .on_click(cx.listener(|this, _, _, cx| {
+                                            let path = this.diagrams_saved_preview_path.clone();
+                                            this.open_drawio_action(path, cx);
+                                        })),
                                 ),
-                        ),
-                )
-                .into_any_element()
-        } else {
-            let (dir_exists, files) = self
-                .workspace
-                .as_ref()
-                .map_or((false, Vec::new()), |ws| scan_diagrams_dir(ws.root()));
-            if files.is_empty() {
-                self.render_diagrams_empty_card(dir_exists, cx)
-            } else {
-                Self::render_diagrams_gallery_view(files, cx)
+                        )
+                        .child(
+                            div().flex_1().min_h_0().w_full().child(
+                                Self::render_zoomable_diagram_canvas(
+                                    "diagrams-saved-scroll",
+                                    saved_path,
+                                    self.diagrams_saved_preview_dims,
+                                    active_zoom_pct,
+                                    cx,
+                                ),
+                            ),
+                        )
+                        .into_any_element()
+                } else if saved_files.is_empty() {
+                    self.render_diagrams_empty_card(dir_exists, cx)
+                } else {
+                    Self::render_diagrams_gallery_view(saved_files, cx)
+                }
             }
         };
 
-        let zoom_pct = self.diagrams_zoom_pct.clamp(25, 300);
-        let has_preview = self.diagrams_preview_path.is_some();
+        let preview_tab_lbl = self.t(&LocalizedMessage::new(keys::IDE_DIAGRAMS_TAB_PREVIEW));
+        let saved_tab_lbl = format!(
+            "{} ({saved_count})",
+            self.t(&LocalizedMessage::new(keys::IDE_DIAGRAMS_TAB_SAVED))
+        );
+        let right_tab_idx = usize::from(self.diagrams_right_tab == DiagramsRightTab::Saved);
+        let right_tabs = TabBar::new("diagrams-right-tabs")
+            .pill()
+            .xsmall()
+            .selected_index(right_tab_idx)
+            .on_click(cx.listener(|this, idx: &usize, _, cx| {
+                this.diagrams_right_tab = if *idx == 1 {
+                    DiagramsRightTab::Saved
+                } else {
+                    DiagramsRightTab::Preview
+                };
+                cx.notify();
+            }))
+            .child(Tab::new().label(preview_tab_lbl))
+            .child(Tab::new().label(saved_tab_lbl));
 
         div()
             .size_full()
@@ -583,16 +662,17 @@ impl FolioShell {
                     .gap_2()
                     .child(
                         div()
-                            .flex_1()
-                            .min_w_0()
                             .h_flex()
                             .items_center()
                             .gap_2()
+                            .min_w_0()
+                            .child(right_tabs)
                             .children(self.diagrams_status_note.as_ref().map(|note| {
                                 div()
                                     .h_flex()
                                     .items_center()
-                                    .gap_1p5()
+                                    .gap_1()
+                                    .min_w_0()
                                     .child(
                                         Icon::new(LucideIcon::Check)
                                             .xsmall()
@@ -612,15 +692,26 @@ impl FolioShell {
                             .h_flex()
                             .items_center()
                             .gap_1()
+                            .flex_shrink_0()
                             .child(
                                 Button::new("diagrams-zoom-out")
                                     .ghost()
                                     .xsmall()
-                                    .disabled(!has_preview || zoom_pct <= 25)
+                                    .disabled(!has_zoom_target || active_zoom_pct <= 25)
                                     .icon(LucideIcon::Minus)
                                     .on_click(cx.listener(|this, _, _, cx| {
-                                        this.diagrams_zoom_pct =
-                                            this.diagrams_zoom_pct.saturating_sub(15).max(25);
+                                        match this.diagrams_right_tab {
+                                            DiagramsRightTab::Preview => {
+                                                this.diagrams_zoom_pct =
+                                                    this.diagrams_zoom_pct.saturating_sub(15).max(25);
+                                            }
+                                            DiagramsRightTab::Saved => {
+                                                this.diagrams_saved_zoom_pct = this
+                                                    .diagrams_saved_zoom_pct
+                                                    .saturating_sub(15)
+                                                    .max(25);
+                                            }
+                                        }
                                         cx.notify();
                                     })),
                             )
@@ -628,10 +719,17 @@ impl FolioShell {
                                 Button::new("diagrams-zoom-reset")
                                     .ghost()
                                     .xsmall()
-                                    .disabled(!has_preview)
-                                    .label(format!("{zoom_pct}%"))
+                                    .disabled(!has_zoom_target)
+                                    .label(format!("{active_zoom_pct}%"))
                                     .on_click(cx.listener(|this, _, _, cx| {
-                                        this.diagrams_zoom_pct = 100;
+                                        match this.diagrams_right_tab {
+                                            DiagramsRightTab::Preview => {
+                                                this.diagrams_zoom_pct = 100;
+                                            }
+                                            DiagramsRightTab::Saved => {
+                                                this.diagrams_saved_zoom_pct = 100;
+                                            }
+                                        }
                                         cx.notify();
                                     })),
                             )
@@ -639,11 +737,19 @@ impl FolioShell {
                                 Button::new("diagrams-zoom-in")
                                     .ghost()
                                     .xsmall()
-                                    .disabled(!has_preview || zoom_pct >= 300)
+                                    .disabled(!has_zoom_target || active_zoom_pct >= 300)
                                     .icon(LucideIcon::Plus)
                                     .on_click(cx.listener(|this, _, _, cx| {
-                                        this.diagrams_zoom_pct =
-                                            (this.diagrams_zoom_pct + 15).min(300);
+                                        match this.diagrams_right_tab {
+                                            DiagramsRightTab::Preview => {
+                                                this.diagrams_zoom_pct =
+                                                    (this.diagrams_zoom_pct + 15).min(300);
+                                            }
+                                            DiagramsRightTab::Saved => {
+                                                this.diagrams_saved_zoom_pct =
+                                                    (this.diagrams_saved_zoom_pct + 15).min(300);
+                                            }
+                                        }
                                         cx.notify();
                                     })),
                             )
@@ -651,140 +757,70 @@ impl FolioShell {
                                 Button::new("diagrams-zoom-fit")
                                     .ghost()
                                     .xsmall()
-                                    .disabled(!has_preview)
+                                    .disabled(!has_zoom_target)
                                     .icon(LucideIcon::Maximize2)
                                     .on_click(cx.listener(|this, _, _, cx| {
-                                        this.diagrams_zoom_pct = compute_fit_zoom_pct(
-                                            this.diagrams_preview_dims,
-                                            720.0,
-                                            560.0,
-                                        );
+                                        match this.diagrams_right_tab {
+                                            DiagramsRightTab::Preview => {
+                                                this.diagrams_zoom_pct = compute_fit_zoom_pct(
+                                                    this.diagrams_preview_dims,
+                                                    720.0,
+                                                    560.0,
+                                                );
+                                            }
+                                            DiagramsRightTab::Saved => {
+                                                this.diagrams_saved_zoom_pct = compute_fit_zoom_pct(
+                                                    this.diagrams_saved_preview_dims,
+                                                    720.0,
+                                                    560.0,
+                                                );
+                                            }
+                                        }
                                         cx.notify();
                                     })),
                             ),
                     ),
             )
-            .children(self.render_diagrams_folder_bar(cx))
             .child(div().flex_1().min_h_0().w_full().child(body))
     }
 
-    #[expect(clippy::too_many_lines)]
-    fn render_diagrams_folder_bar(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let ws = self.workspace.as_ref()?;
-        let (exists, files) = scan_diagrams_dir(ws.root());
-        if !exists {
-            // Only show the compact top bar when a diagram preview is already visible;
-            // the empty-state card already offers the "Create assets/diagrams/" button.
-            self.diagrams_preview_path.as_ref()?;
-            let missing_lbl = self.t(&LocalizedMessage::new(keys::IDE_DIAGRAMS_MISSING_DIR));
-            let create_lbl = self.t(&LocalizedMessage::new(keys::IDE_DIAGRAMS_CREATE_DIR));
-            return Some(
+    fn render_zoomable_diagram_canvas(
+        scroll_id: &'static str,
+        path: &std::path::Path,
+        dims: Option<(f32, f32)>,
+        zoom_pct: u16,
+        cx: &gpui_kit::gpui::App,
+    ) -> AnyElement {
+        let (disp_w, disp_h) = scaled_diagram_box(dims, zoom_pct);
+        div()
+            .id(scroll_id)
+            .size_full()
+            .overflow_scrollbar()
+            .child(
                 div()
                     .w_full()
-                    .px_3()
-                    .py_1p5()
-                    .border_b_1()
-                    .border_color(cx.theme().border)
-                    .bg(cx.theme().background)
-                    .h_flex()
+                    .p_6()
+                    .flex()
                     .items_center()
-                    .justify_between()
-                    .gap_2()
+                    .justify_center()
                     .child(
                         div()
-                            .h_flex()
-                            .items_center()
-                            .gap_1p5()
+                            .p_4()
+                            .rounded(cx.theme().radius_lg)
+                            .border_1()
+                            .border_color(cx.theme().border)
+                            .bg(gpui_kit::gpui::rgb(0x00FF_FFFF))
+                            .shadow_sm()
+                            .overflow_hidden()
                             .child(
-                                Icon::new(LucideIcon::Folder)
-                                    .xsmall()
-                                    .text_color(cx.theme().muted_foreground),
-                            )
-                            .child(
-                                div()
-                                    .text_xs()
-                                    .text_color(cx.theme().muted_foreground)
-                                    .child(missing_lbl),
+                                img(path.to_path_buf())
+                                    .w(px(disp_w))
+                                    .h(px(disp_h))
+                                    .object_fit(ObjectFit::Contain),
                             ),
-                    )
-                    .child(
-                        Button::new("diagrams-create-dir-btn")
-                            .outline()
-                            .xsmall()
-                            .icon(LucideIcon::FolderPlus)
-                            .label(create_lbl)
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.create_diagrams_dir(cx);
-                            })),
-                    )
-                    .into_any_element(),
-            );
-        }
-
-        if files.is_empty() {
-            return None;
-        }
-        // Only show the compact strip when viewing a specific preview; when no preview
-        // is active, the gallery grid itself renders inside the main preview area.
-        self.diagrams_preview_path.as_ref()?;
-
-        let count_label = files.len().to_string();
-        let mut row = div()
-            .id("diagrams-folder-strip")
-            .w_full()
-            .px_3()
-            .py_1p5()
-            .border_b_1()
-            .border_color(cx.theme().border)
-            .bg(cx.theme().background)
-            .h_flex()
-            .items_center()
-            .gap_1p5()
-            .overflow_x_scrollbar()
-            .child(
-                Button::new("diagrams-back-to-gallery-btn")
-                    .ghost()
-                    .xsmall()
-                    .icon(LucideIcon::LayoutGrid)
-                    .label("assets/diagrams/")
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        this.diagrams_preview_path = None;
-                        this.diagrams_preview_bytes = None;
-                        this.diagrams_preview_dims = None;
-                        cx.notify();
-                    })),
+                    ),
             )
-            .child(Tag::secondary().xsmall().child(count_label));
-
-        for (idx, file_path) in files.into_iter().enumerate() {
-            let is_active = self.diagrams_preview_path.as_ref() == Some(&file_path);
-            let file_name = file_path
-                .file_name()
-                .and_then(|n| n.to_str())
-                .unwrap_or("diagram")
-                .to_owned();
-            let btn = Button::new(("diagrams-asset-item", idx))
-                .xsmall()
-                .icon(LucideIcon::FileImage)
-                .label(file_name)
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    this.load_diagram_from_assets(file_path.clone(), cx);
-                }));
-            let btn = if is_active { btn.outline() } else { btn.ghost() };
-            row = row.child(btn);
-        }
-
-        Some(
-            div()
-                .w_full()
-                .h(px(34.0))
-                .flex_shrink_0()
-                .border_b_1()
-                .border_color(cx.theme().border)
-                .bg(cx.theme().background)
-                .child(row.h_full())
-                .into_any_element(),
-        )
+            .into_any_element()
     }
 
     #[expect(clippy::too_many_lines)]

@@ -324,6 +324,8 @@ impl FolioShell {
         self.diagrams_preview_path = None;
         self.diagrams_preview_dims = None;
         self.diagrams_preview_bytes = None;
+        self.diagrams_saved_preview_path = None;
+        self.diagrams_saved_preview_dims = None;
         self.diagrams_error = None;
         self.diagrams_status_note = None;
         self.workspace = Some(workspace);

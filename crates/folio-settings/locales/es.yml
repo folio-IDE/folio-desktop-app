@@ -324,5 +324,7 @@ _version: 1
 "ide.diagrams.create_dir": "Crear assets/diagrams/"
 "ide.diagrams.missing_dir": "Este proyecto aún no tiene la carpeta assets/diagrams/."
 "ide.diagrams.drawio_tip": "¿Necesitas diagramas visuales (arrastrar y soltar)? Usa draw.io y guarda como .drawio.svg o .png en assets/diagrams/"
+"ide.diagrams.tab_preview": "Vista previa"
+"ide.diagrams.tab_saved": "Guardados"
 "diagnostics.summary.one": "Se encontró {count} problema"
 "diagnostics.summary.other": "Se encontraron {count} problemas"

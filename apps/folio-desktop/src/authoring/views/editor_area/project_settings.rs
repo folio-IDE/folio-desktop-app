@@ -11,10 +11,10 @@ use gpui_kit::base::StyledExt as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::switch::Switch;
-use gpui_kit::component::{ActiveTheme as _, Disableable as _, Icon, Sizable as _};
+use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _};
 use gpui_kit::gpui::{
-    AnyElement, AppContext as _, Context, Empty, FontWeight, InteractiveElement as _, IntoElement,
-    ParentElement as _, PathPromptOptions, SharedString, StatefulInteractiveElement as _,
+    AnyElement, AppContext as _, Context, FontWeight, InteractiveElement as _, IntoElement,
+    ParentElement as _, PathPromptOptions, Render, SharedString, StatefulInteractiveElement as _,
     Styled as _, Window, div, px,
 };
 
@@ -32,6 +32,47 @@ pub(crate) struct ProjectOrderFileItem {
 #[derive(Clone)]
 struct DraggedOrderFile {
     index: usize,
+    file_name: String,
+    display_title: String,
+}
+
+struct DraggedOrderFilePreview {
+    file_name: String,
+    display_title: String,
+}
+
+impl Render for DraggedOrderFilePreview {
+    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .px_3()
+            .py_2()
+            .rounded(cx.theme().radius)
+            .border_1()
+            .border_color(cx.theme().primary)
+            .bg(cx.theme().background)
+            .shadow_md()
+            .h_flex()
+            .items_center()
+            .gap_2()
+            .child(
+                Icon::new(LucideIcon::GripVertical)
+                    .xsmall()
+                    .text_color(cx.theme().primary),
+            )
+            .child(
+                div()
+                    .text_xs()
+                    .font_weight(FontWeight::MEDIUM)
+                    .text_color(cx.theme().foreground)
+                    .child(self.file_name.clone()),
+            )
+            .child(
+                div()
+                    .text_xs()
+                    .text_color(cx.theme().muted_foreground)
+                    .child(self.display_title.clone()),
+            )
+    }
 }
 
 impl FolioShell {
@@ -321,7 +362,6 @@ impl FolioShell {
             }
         }
 
-        let total_items = self.project_files_items.len();
         let mut active_pos = 0_usize;
 
         let mut sections_col = div().w_full().v_flex().gap_4();
@@ -390,7 +430,11 @@ impl FolioShell {
                 };
                 let is_highlighted =
                     self.project_files_highlight.as_deref() == Some(item.rel_path.as_str());
-                let drag_payload = DraggedOrderFile { index: idx };
+                let drag_payload = DraggedOrderFile {
+                    index: idx,
+                    file_name: item.file_name.clone(),
+                    display_title: item.display_title.clone(),
+                };
 
                 let mut row_div = div()
                     .id(("project-order-row", idx))
@@ -413,9 +457,18 @@ impl FolioShell {
                     .items_center()
                     .gap_3()
                     .cursor_grab()
-                    .on_drag(drag_payload, |_, _, _, cx| cx.new(|_| Empty))
+                    .on_drag(drag_payload, |dragged, _, _, cx| {
+                        let file_name = dragged.file_name.clone();
+                        let display_title = dragged.display_title.clone();
+                        cx.new(|_| DraggedOrderFilePreview {
+                            file_name,
+                            display_title,
+                        })
+                    })
                     .drag_over::<DraggedOrderFile>(|style, _, _, cx| {
-                        style.border_color(cx.theme().primary)
+                        style
+                            .border_color(cx.theme().primary)
+                            .bg(cx.theme().primary.opacity(0.06))
                     })
                     .on_drop(cx.listener(move |this, dragged: &DraggedOrderFile, _, cx| {
                         this.move_project_order_item(dragged.index, idx, cx);
@@ -442,34 +495,6 @@ impl FolioShell {
                             .text_color(cx.theme().muted_foreground)
                             .truncate()
                             .child(item.display_title.clone()),
-                    )
-                    .child(
-                        div()
-                            .h_flex()
-                            .items_center()
-                            .gap_0p5()
-                            .child(
-                                Button::new(("project-order-up", idx))
-                                    .ghost()
-                                    .xsmall()
-                                    .disabled(idx == 0)
-                                    .icon(LucideIcon::ArrowUp)
-                                    .on_click(cx.listener(move |this, _, _, cx| {
-                                        if idx > 0 {
-                                            this.move_project_order_item(idx, idx - 1, cx);
-                                        }
-                                    })),
-                            )
-                            .child(
-                                Button::new(("project-order-down", idx))
-                                    .ghost()
-                                    .xsmall()
-                                    .disabled(idx + 1 >= total_items)
-                                    .icon(LucideIcon::ArrowDown)
-                                    .on_click(cx.listener(move |this, _, _, cx| {
-                                        this.move_project_order_item(idx, idx + 1, cx);
-                                    })),
-                            ),
                     )
                     .child(
                         div()

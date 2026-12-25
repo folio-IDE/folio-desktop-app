@@ -7,11 +7,14 @@ use folio_authoring::workspace::WorkspaceError;
 use folio_settings::config::PdfProjectConfig;
 use folio_settings::i18n::LocalizedMessage;
 use folio_settings::i18n::locales::keys;
-use gpui_kit::component::button::Button;
+use gpui_kit::base::StyledExt as _;
+use gpui_kit::component::button::{Button, ButtonVariants as _};
+use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::notification::{Notification, NotificationType};
-use gpui_kit::component::{Sizable as _, WindowExt as _};
+use gpui_kit::component::{ActiveTheme as _, Sizable as _, WindowExt as _};
 use gpui_kit::gpui::{
-    Anchor, ClickEvent, Context, Focusable as _, IntoElement as _, Window,
+    Anchor, ClickEvent, Context, Focusable as _, IntoElement as _, ParentElement as _,
+    Styled as _, Window, div, px,
 };
 use std::path::{Path, PathBuf};
 
@@ -218,14 +221,6 @@ impl FolioShell {
                     }
                 }
             }
-            crate::shell::ExplorerPromptKind::DeleteConfirm { target, is_dir } => {
-                if self.explorer_delete_skip_confirm {
-                    self.config.general.confirm_before_delete = false;
-                    self.explorer_delete_skip_confirm = false;
-                    self.persist_config();
-                }
-                self.execute_delete_with_undo(&target, is_dir, window, cx);
-            }
         }
         cx.notify();
     }
@@ -350,23 +345,119 @@ impl FolioShell {
         cx.notify();
     }
 
+    #[expect(clippy::too_many_lines)]
     pub(crate) fn request_delete_explorer_path(
         &mut self,
-        target: PathBuf,
+        target: &Path,
         is_dir: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         self.explorer_context_menu = None;
-        if self.config.general.confirm_before_delete {
-            self.explorer_delete_skip_confirm = false;
-            self.explorer_prompt =
-                Some(crate::shell::ExplorerPromptKind::DeleteConfirm { target, is_dir });
+        if !self.config.general.confirm_before_delete {
+            self.execute_delete_with_undo(target, is_dir, window, cx);
             cx.notify();
-        } else {
-            self.execute_delete_with_undo(&target, is_dir, window, cx);
-            cx.notify();
+            return;
         }
+
+        self.explorer_delete_skip_confirm = false;
+        let shell_for_dialog = cx.entity();
+        let target_for_dialog = target.to_path_buf();
+        window.open_dialog(cx, move |dialog, _, cx| {
+            let shell = shell_for_dialog.clone();
+            let this = shell.read(cx);
+            let name = target_for_dialog.file_name().map_or_else(
+                || target_for_dialog.display().to_string(),
+                |n| n.to_string_lossy().into_owned(),
+            );
+            let confirm_msg = if is_dir {
+                let count = this
+                    .workspace
+                    .as_ref()
+                    .and_then(|ws| std::fs::read_dir(ws.root().join(&target_for_dialog)).ok())
+                    .map_or(0, Iterator::count);
+                this.t(
+                    &LocalizedMessage::new(keys::EXPLORER_DELETE_FOLDER_MSG)
+                        .with_arg("name", name)
+                        .with_arg("count", i64::try_from(count).unwrap_or(i64::MAX)),
+                )
+            } else {
+                this.t(&LocalizedMessage::new(keys::EXPLORER_DELETE_FILE_MSG).with_arg("name", name))
+            };
+            let desc = this.t(&LocalizedMessage::new(keys::EXPLORER_DELETED_DESC));
+            let skip_lbl = this.t(&LocalizedMessage::new(keys::EXPLORER_DELETE_SKIP_CONFIRM));
+            let cancel_lbl = this.t(&LocalizedMessage::new(keys::EXPLORER_CANCEL_BTN));
+            let delete_lbl = this.t(&LocalizedMessage::new(keys::EXPLORER_DELETE_BTN));
+            let skip_checked = this.explorer_delete_skip_confirm;
+
+            let shell_check = shell.clone();
+            let shell_confirm = shell.clone();
+            let target_confirm = target_for_dialog.clone();
+
+            dialog
+                .w(px(420.0))
+                .title(confirm_msg)
+                .child(
+                    div()
+                        .w_full()
+                        .v_flex()
+                        .gap_3()
+                        .child(
+                            div()
+                                .text_xs()
+                                .text_color(cx.theme().muted_foreground)
+                                .child(desc),
+                        )
+                        .child(
+                            Checkbox::new("explorer-delete-skip-confirm")
+                                .checked(skip_checked)
+                                .label(skip_lbl)
+                                .on_click(move |checked: &bool, _, app| {
+                                    shell_check.update(app, |s, cx| {
+                                        s.explorer_delete_skip_confirm = *checked;
+                                        cx.notify();
+                                    });
+                                }),
+                        ),
+                )
+                .footer(
+                    div()
+                        .w_full()
+                        .h_flex()
+                        .items_center()
+                        .justify_end()
+                        .gap_2()
+                        .child(
+                            Button::new("explorer-delete-cancel")
+                                .ghost()
+                                .small()
+                                .label(cancel_lbl)
+                                .on_click(move |_, win, app| {
+                                    win.close_dialog(app);
+                                }),
+                        )
+                        .child(
+                            Button::new("explorer-delete-confirm")
+                                .danger()
+                                .small()
+                                .label(delete_lbl)
+                                .on_click(move |_, win, app| {
+                                    let target_del = target_confirm.clone();
+                                    shell_confirm.update(app, |s, cx| {
+                                        if s.explorer_delete_skip_confirm {
+                                            s.config.general.confirm_before_delete = false;
+                                            s.explorer_delete_skip_confirm = false;
+                                            s.persist_config();
+                                        }
+                                        s.execute_delete_with_undo(&target_del, is_dir, win, cx);
+                                        cx.notify();
+                                    });
+                                    win.close_dialog(app);
+                                }),
+                        ),
+                )
+        });
+        cx.notify();
     }
 
     fn execute_delete_with_undo(

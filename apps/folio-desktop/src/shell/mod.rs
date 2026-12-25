@@ -80,7 +80,6 @@ pub(crate) enum ExplorerPromptKind {
     NewFile { parent_dir: PathBuf },
     NewFolder { parent_dir: PathBuf },
     Rename { target: PathBuf, is_dir: bool },
-    DeleteConfirm { target: PathBuf, is_dir: bool },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]

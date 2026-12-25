@@ -3961,19 +3961,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "harfrust"
-version = "0.15.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "865dcc4105d51c323d8fedbb2d75b5e9c8ecddf5613f74c82f851d0afbc97114"
-dependencies = [
- "bitflags 2.13.2",
- "bytemuck",
- "read-fonts 0.46.0",
- "smallvec",
- "yoke",
-]
-
-[[package]]
 name = "hash32"
 version = "0.3.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5135,6 +5122,18 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "fc04a4c58212d57930a24bf47d3fa87485264a3a054e9c10e042eb373573ad3c"
 
 [[package]]
+name = "manatee"
+version = "0.13.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "378089674076cf425429ef7f5a092cce6afe24db9bcdb63e6ff5a0232b2fc908"
+dependencies = [
+ "indexmap",
+ "libm",
+ "rustc-hash 2.1.4",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "markdown"
 version = "1.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5235,7 +5234,6 @@ dependencies = [
  "merman-ascii",
  "merman-core",
  "merman-editor-core",
- "merman-export",
  "merman-markup",
  "merman-model",
  "merman-render",
@@ -5432,24 +5430,22 @@ dependencies = [
 ]
 
 [[package]]
-name = "merman-export"
+name = "merman-elk-layered"
 version = "0.13.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "beb5f93d662c4b2a5466a09a3d1dcafd168d60ae910ca0d2a1ea2b143d0770d2"
+checksum = "6947dc1e153ac3d267b84394f3615707215ea4c56b232f8697875d59fc212e90"
 dependencies = [
- "cssparser",
- "data-url",
- "merman-model",
- "merman-render",
- "merman-resvg",
- "merman-usvg",
- "png 0.18.1",
- "quick-xml 0.42.0",
- "read-fonts 0.46.0",
- "svgtypes",
  "thiserror 2.0.21",
- "tiny-skia 0.12.0",
- "unicase",
+]
+
+[[package]]
+name = "merman-layout-elk"
+version = "0.13.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "897ee4a94aa0fad0b107901326e7ae76684a08c50862006905685fb213a9e37f"
+dependencies = [
+ "merman-elk-layered",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -5494,8 +5490,11 @@ version = "0.13.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "241b4697bacf7faf909fc426451b3abbcce0ea02200ed8dfd08f1d27c885725c"
 dependencies = [
+ "dugong",
  "indexmap",
  "kurbo",
+ "manatee",
+ "merman-layout-elk",
  "merman-layout-shoal",
  "merman-model",
  "merman-render-charts",
@@ -5541,11 +5540,14 @@ checksum = "c28e5e360db2d5f25f61fe2b8d31bdad7889719eab4ebf9ca9586960b409b8f6"
 dependencies = [
  "cssparser",
  "data-url",
+ "dugong",
  "euclid",
  "imagesize",
  "indexmap",
  "kurbo",
+ "manatee",
  "memchr",
+ "merman-layout-elk",
  "merman-layout-shoal",
  "merman-markup",
  "merman-model",
@@ -5571,9 +5573,11 @@ checksum = "62b1cc5de0867675cb4252e5dd040c45913f46acaead2b4362b01f8bfbd9fc8c"
 dependencies = [
  "base64 0.23.1",
  "cssparser",
+ "dugong",
  "indexmap",
  "kurbo",
  "memchr",
+ "merman-layout-elk",
  "merman-layout-shoal",
  "merman-markup",
  "merman-model",
@@ -5596,9 +5600,12 @@ checksum = "b0d7d09aa476538914fb7018adec647238738a68b2126800711d9e0cd559faa6"
 dependencies = [
  "base64 0.23.1",
  "cssparser",
+ "dugong",
  "euclid",
  "indexmap",
  "kurbo",
+ "manatee",
+ "merman-layout-elk",
  "merman-markup",
  "merman-model",
  "merman-render-core",
@@ -5650,23 +5657,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "merman-resvg"
-version = "0.50.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8593e8f6f27ec0a9aba660dc94f0aa0ddfa8cbd190283b644b053237b931b832"
-dependencies = [
- "bytemuck",
- "gif",
- "image-webp",
- "log",
- "merman-usvg",
- "rgb",
- "svgtypes",
- "tiny-skia 0.12.0",
- "zune-jpeg 0.5.15",
-]
-
-[[package]]
 name = "merman-theme-contract"
 version = "0.13.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5683,33 +5673,6 @@ name = "merman-unicode-linebreak"
 version = "0.13.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "778697f908ea1278253d99c23ad466c46a484f6d33655594240e47e1ed0de121"
-
-[[package]]
-name = "merman-usvg"
-version = "0.50.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "dcf2da7a3cb05759b4ca7815b4413aaa0b16900a450e74b80b604580f4a02e42"
-dependencies = [
- "base64 0.23.1",
- "data-url",
- "flate2",
- "fontdb 0.24.0",
- "harfrust 0.15.0",
- "imagesize",
- "kurbo",
- "log",
- "roxmltree",
- "simplecss",
- "siphasher",
- "skrifa 0.49.0",
- "strict-num",
- "svgtypes",
- "tiny-skia-path 0.12.0",
- "unicode-bidi",
- "unicode-script",
- "unicode-vo",
- "xmlwriter",
-]
 
 [[package]]
 name = "mime"

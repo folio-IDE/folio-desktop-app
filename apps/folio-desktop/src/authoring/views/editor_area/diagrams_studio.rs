@@ -116,9 +116,9 @@ impl FolioShell {
                         }
                         (DiagramKind::Mermaid, DiagramOutputFormat::Png) => {
                             let out = merman::Renderer::new()
-                                .render_png(&source)
+                                .render_svg(&source)
                                 .map_err(|e| format!("Mermaid PNG render error: {e}"))?;
-                            out.into_bytes()
+                            svg_to_png(out.svg())?
                         }
                         (DiagramKind::PlantUml, DiagramOutputFormat::Svg) => {
                             let svg = plantuml_core::render(&source)
@@ -654,4 +654,33 @@ fn svg_to_png(svg: &str) -> Result<Vec<u8>, String> {
     pixmap
         .encode_png()
         .map_err(|e| format!("PNG encode error: {e}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn renders_mermaid_svg_and_png_natively() -> Result<(), String> {
+        let src = DiagramKind::Mermaid.sample_source();
+        let svg = merman::Renderer::new()
+            .render_svg(src)
+            .map_err(|e| e.to_string())?;
+        assert!(svg.svg().contains("<svg"));
+
+        let png = svg_to_png(svg.svg())?;
+        assert!(png.starts_with(b"\x89PNG"));
+        Ok(())
+    }
+
+    #[test]
+    fn renders_plantuml_svg_and_png_natively() -> Result<(), String> {
+        let src = DiagramKind::PlantUml.sample_source();
+        let svg = plantuml_core::render(src).map_err(|e| e.to_string())?;
+        assert!(svg.contains("<svg"));
+
+        let png = svg_to_png(&svg)?;
+        assert!(png.starts_with(b"\x89PNG"));
+        Ok(())
+    }
 }

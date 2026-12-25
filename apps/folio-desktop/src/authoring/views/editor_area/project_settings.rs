@@ -9,11 +9,12 @@ use folio_settings::i18n::locales::keys;
 use gpui_kit::assets::IconName as LucideIcon;
 use gpui_kit::base::StyledExt as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
+use gpui_kit::component::notification::{Notification, NotificationType};
 use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::switch::Switch;
-use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _};
+use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, WindowExt as _};
 use gpui_kit::gpui::{
-    AnyElement, AppContext as _, Context, FontWeight, InteractiveElement as _, IntoElement,
+    Anchor, AnyElement, AppContext as _, Context, FontWeight, InteractiveElement as _, IntoElement,
     ParentElement as _, PathPromptOptions, Render, SharedString, StatefulInteractiveElement as _,
     Styled as _, Window, div, px,
 };
@@ -186,25 +187,177 @@ impl FolioShell {
         cx.notify();
     }
 
-    fn apply_project_file_order(&mut self, cx: &mut Context<Self>) {
+    fn apply_project_file_order(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(ws) = self.workspace.as_ref() else {
             return;
         };
-        let root = ws.root();
-        let mut manifest = PdfProjectConfig::load_for_workspace(root).unwrap_or_default();
+        let root = ws.root().to_path_buf();
+        let mut manifest = PdfProjectConfig::load_for_workspace(&root).unwrap_or_default();
+        let prev_files = manifest.files.clone();
+        let summary = self.project_files_pending_note.clone().unwrap_or_else(|| {
+            self.t(&LocalizedMessage::new(keys::PROJ_FILES_PENDING_TITLE))
+                .to_string()
+        });
         manifest.files = self
             .project_files_items
             .iter()
             .filter(|item| item.included)
             .map(|item| item.rel_path.clone())
             .collect();
-        let _ = manifest.save_for_workspace(root);
+        let _ = manifest.save_for_workspace(&root);
 
         self.project_files_dirty = false;
         self.project_files_pending_note = None;
         self.project_files_highlight = None;
         self.prepare_pdf_bundle_state();
+        self.push_order_applied_notification(&summary, prev_files, window, cx);
         cx.notify();
+    }
+
+    fn reset_project_order_to_name(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(ws) = self.workspace.as_ref() else {
+            return;
+        };
+        let root = ws.root().to_path_buf();
+        let mut manifest = PdfProjectConfig::load_for_workspace(&root).unwrap_or_default();
+        let prev_files = manifest.files.clone();
+
+        self.project_files_items.sort_by(|a, b| {
+            a.folder
+                .cmp(&b.folder)
+                .then_with(|| a.file_name.cmp(&b.file_name))
+        });
+        manifest.files = self
+            .project_files_items
+            .iter()
+            .filter(|item| item.included)
+            .map(|item| item.rel_path.clone())
+            .collect();
+        let _ = manifest.save_for_workspace(&root);
+
+        self.project_files_dirty = false;
+        self.project_files_pending_note = None;
+        self.project_files_highlight = None;
+        self.prepare_pdf_bundle_state();
+        let summary = self
+            .t(&LocalizedMessage::new(keys::PROJ_FILES_RESET_ALPHA))
+            .to_string();
+        self.push_order_applied_notification(&summary, prev_files, window, cx);
+        cx.notify();
+    }
+
+    fn push_order_applied_notification(
+        &self,
+        title: &str,
+        prev_files: Vec<String>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        struct OrderAppliedNotification;
+        let sub = self
+            .t(&LocalizedMessage::new(keys::PROJ_FILES_APPLIED_SUBTITLE))
+            .to_string();
+        let undo_lbl = self
+            .t(&LocalizedMessage::new(keys::PROJ_FILES_UNDO))
+            .to_string();
+        let shell_weak = cx.entity().downgrade();
+
+        let notification = Notification::new()
+            .id::<OrderAppliedNotification>()
+            .with_type(NotificationType::Success)
+            .placement(Anchor::BottomRight)
+            .title(title.to_owned())
+            .message(sub)
+            .content(move |_, _, cx| {
+                let shell_weak = shell_weak.clone();
+                let prev = prev_files.clone();
+                let notif_entity = cx.entity();
+                Button::new("project-order-undo-btn")
+                    .outline()
+                    .xsmall()
+                    .label(undo_lbl.clone())
+                    .on_click(move |_, win, app| {
+                        let prev = prev.clone();
+                        let _ = shell_weak.update(app, |shell, cx| {
+                            if let Some(ws) = shell.workspace.as_ref() {
+                                let root = ws.root().to_path_buf();
+                                let mut manifest =
+                                    PdfProjectConfig::load_for_workspace(&root).unwrap_or_default();
+                                manifest.files = prev;
+                                let _ = manifest.save_for_workspace(&root);
+                                shell.reload_project_order_items();
+                                shell.prepare_pdf_bundle_state();
+                                cx.notify();
+                            }
+                        });
+                        notif_entity.update(app, |notif, cx| notif.dismiss(win, cx));
+                    })
+                    .into_any_element()
+            });
+        window.push_notification(notification, cx);
+    }
+
+    /// Checks for multiple files sharing a leading numeric prefix in the same folder and warns via `Notification`.
+    pub(crate) fn notify_duplicate_numbered_files(
+        &self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        struct DuplicateOrderNumberNotification;
+
+        let Some(ws) = self.workspace.as_ref() else {
+            return;
+        };
+        let mut entries: Vec<String> = ws
+            .entries()
+            .filter_map(|e| {
+                let rel = e.relative_path().to_string_lossy().replace('\\', "/");
+                is_orderable_doc_path(&rel).then_some(rel)
+            })
+            .collect();
+        entries.sort();
+
+        let Some((num, first, second)) = find_duplicate_numbered_pair(&entries) else {
+            return;
+        };
+
+        let title = self
+            .t(&LocalizedMessage::new(keys::PROJ_FILES_DUP_TITLE).with_arg("num", num))
+            .to_string();
+        let desc = self
+            .t(
+                &LocalizedMessage::new(keys::PROJ_FILES_DUP_DESC)
+                    .with_arg("first", first)
+                    .with_arg("second", second),
+            )
+            .to_string();
+        let btn_lbl = self
+            .t(&LocalizedMessage::new(keys::PROJ_FILES_VIEW_ORDER))
+            .to_string();
+        let shell_weak = cx.entity().downgrade();
+
+        let notification = Notification::new()
+            .id::<DuplicateOrderNumberNotification>()
+            .with_type(NotificationType::Warning)
+            .placement(Anchor::BottomRight)
+            .title(title)
+            .message(desc)
+            .content(move |_, _, cx| {
+                let shell_weak = shell_weak.clone();
+                let notif_entity = cx.entity();
+                Button::new("project-order-dup-view-btn")
+                    .outline()
+                    .xsmall()
+                    .label(btn_lbl.clone())
+                    .on_click(move |_, win, app| {
+                        let _ = shell_weak.update(app, |shell, cx| {
+                            shell.open_project_settings(cx);
+                        });
+                        notif_entity.update(app, |notif, cx| notif.dismiss(win, cx));
+                    })
+                    .into_any_element()
+            });
+        window.push_notification(notification, cx);
     }
 
     fn prompt_add_order_file(window: &mut Window, cx: &mut Context<Self>) {
@@ -335,8 +488,8 @@ impl FolioShell {
                                         .primary()
                                         .small()
                                         .label(apply_lbl)
-                                        .on_click(cx.listener(|this, _, _, cx| {
-                                            this.apply_project_file_order(cx);
+                                        .on_click(cx.listener(|this, _, win, cx| {
+                                            this.apply_project_file_order(win, cx);
                                         })),
                                 )
                                 .child(
@@ -522,6 +675,52 @@ impl FolioShell {
             sections_col = sections_col.child(card);
         }
 
+        let manual_order_card = (!self.project_files_dirty
+            && is_manual_order(&self.project_files_items))
+        .then(|| {
+            let order_title = self.t(&LocalizedMessage::new(keys::PROJ_FILES_MANUAL_ORDER_TITLE));
+            let order_desc = self.t(&LocalizedMessage::new(keys::PROJ_FILES_MANUAL_ORDER_DESC));
+            let reset_lbl = self.t(&LocalizedMessage::new(keys::PROJ_FILES_RESET_ALPHA));
+            div()
+                .w_full()
+                .p_4()
+                .rounded(cx.theme().radius_lg)
+                .border_1()
+                .border_color(cx.theme().border)
+                .bg(cx.theme().muted.opacity(0.45))
+                .h_flex()
+                .items_center()
+                .justify_between()
+                .gap_4()
+                .child(
+                    div()
+                        .v_flex()
+                        .gap_0p5()
+                        .child(
+                            div()
+                                .text_xs()
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(cx.theme().foreground)
+                                .child(order_title),
+                        )
+                        .child(
+                            div()
+                                .text_xs()
+                                .text_color(cx.theme().muted_foreground)
+                                .child(order_desc),
+                        ),
+                )
+                .child(
+                    Button::new("project-files-reset-alpha-btn")
+                        .outline()
+                        .small()
+                        .label(reset_lbl)
+                        .on_click(cx.listener(|this, _, win, cx| {
+                            this.reset_project_order_to_name(win, cx);
+                        })),
+                )
+        });
+
         div()
             .id("project-settings-files-scroll")
             .size_full()
@@ -578,7 +777,8 @@ impl FolioShell {
                             ),
                     )
                     .children(pending_banner)
-                    .child(sections_col),
+                    .child(sections_col)
+                    .children(manual_order_card),
             )
             .into_any_element()
     }
@@ -668,4 +868,51 @@ fn folder_section_label(folder: &str) -> &'static str {
         "annexes" => "Anexos",
         _ => "Documentos",
     }
+}
+
+fn is_manual_order(items: &[ProjectOrderFileItem]) -> bool {
+    items.windows(2).any(|w| {
+        w[0].folder == w[1].folder && w[0].file_name > w[1].file_name
+    })
+}
+
+fn find_duplicate_numbered_pair(sorted_rel_paths: &[String]) -> Option<(String, String, String)> {
+    let mut prev: Option<(&str, String, &str)> = None;
+    for rel in sorted_rel_paths {
+        let p = Path::new(rel);
+        let folder = p.parent().and_then(|d| d.to_str()).unwrap_or("");
+        let name = p.file_name().and_then(|n| n.to_str()).unwrap_or(rel);
+        let digits: String = name.chars().take_while(char::is_ascii_digit).collect();
+        if digits.is_empty() {
+            continue;
+        }
+        if let Some((pf, ref pd, pn)) = prev
+            && pf == folder
+            && pd == &digits
+        {
+            return Some((digits, pn.to_owned(), name.to_owned()));
+        }
+        prev = Some((folder, digits, name));
+    }
+    None
+}
+
+/// Checks whether `.folio/pdf.toml`'s `files` order changed relative to `HEAD`.
+pub(crate) fn has_uncommitted_order_change(ws_root: &Path) -> bool {
+    let head_out = std::process::Command::new("git")
+        .args(["show", "HEAD:.folio/pdf.toml"])
+        .current_dir(ws_root)
+        .output();
+    let Ok(out) = head_out else {
+        return false;
+    };
+    if !out.status.success() {
+        return false;
+    }
+    let Ok(head_raw) = String::from_utf8(out.stdout) else {
+        return false;
+    };
+    let head_cfg: PdfProjectConfig = toml::from_str(&head_raw).unwrap_or_default();
+    let cur_cfg = PdfProjectConfig::load_for_workspace(ws_root).unwrap_or_default();
+    head_cfg.files != cur_cfg.files
 }

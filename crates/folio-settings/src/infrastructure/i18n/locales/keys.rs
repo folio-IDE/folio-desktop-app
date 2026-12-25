@@ -835,3 +835,33 @@ pub const PROJ_FILES_COUNT: MessageKey =
 /// Project Settings: Order badge (`pos`).
 pub const PROJ_FILES_POS: MessageKey =
     MessageKey::from_static("project_settings.files.pos");
+/// Project Settings: Applied order notification subtitle.
+pub const PROJ_FILES_APPLIED_SUBTITLE: MessageKey =
+    MessageKey::from_static("project_settings.files.applied_subtitle");
+/// Project Settings: Undo order action label.
+pub const PROJ_FILES_UNDO: MessageKey =
+    MessageKey::from_static("project_settings.files.undo");
+/// Project Settings: Manual order card title.
+pub const PROJ_FILES_MANUAL_ORDER_TITLE: MessageKey =
+    MessageKey::from_static("project_settings.files.manual_order_title");
+/// Project Settings: Manual order card description.
+pub const PROJ_FILES_MANUAL_ORDER_DESC: MessageKey =
+    MessageKey::from_static("project_settings.files.manual_order_desc");
+/// Project Settings: Reset to alphabetical order button label.
+pub const PROJ_FILES_RESET_ALPHA: MessageKey =
+    MessageKey::from_static("project_settings.files.reset_alpha");
+/// Project Settings: Duplicate number warning title (`num`).
+pub const PROJ_FILES_DUP_TITLE: MessageKey =
+    MessageKey::from_static("project_settings.files.dup_title");
+/// Project Settings: Duplicate number warning description (`first`, `second`).
+pub const PROJ_FILES_DUP_DESC: MessageKey =
+    MessageKey::from_static("project_settings.files.dup_desc");
+/// Project Settings: View order action button label.
+pub const PROJ_FILES_VIEW_ORDER: MessageKey =
+    MessageKey::from_static("project_settings.files.view_order");
+/// Project Settings: Git uncommitted order change title.
+pub const PROJ_FILES_GIT_ORDER_TITLE: MessageKey =
+    MessageKey::from_static("project_settings.files.git_order_title");
+/// Project Settings: Git uncommitted order change description.
+pub const PROJ_FILES_GIT_ORDER_DESC: MessageKey =
+    MessageKey::from_static("project_settings.files.git_order_desc");

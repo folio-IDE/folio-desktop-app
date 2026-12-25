@@ -352,6 +352,7 @@ impl FolioShell {
             self.expand_ancestors_of(&rel_path);
             self.open_document_path(&rel_path, window, cx);
         }
+        self.notify_duplicate_numbered_files(window, cx);
 
         cx.notify();
     }

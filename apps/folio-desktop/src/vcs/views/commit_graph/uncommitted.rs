@@ -235,6 +235,53 @@ impl FolioShell {
             .bg(cx.theme().sidebar)
             .overflow_y_scroll();
 
+        let order_changed = self
+            .workspace
+            .as_ref()
+            .is_some_and(|ws| {
+                crate::authoring::views::editor_area::has_uncommitted_order_change(ws.root())
+            });
+        if order_changed {
+            let order_title = self.t(&LocalizedMessage::new(keys::PROJ_FILES_GIT_ORDER_TITLE));
+            let order_desc = self.t(&LocalizedMessage::new(keys::PROJ_FILES_GIT_ORDER_DESC));
+            files_col = files_col.child(
+                div()
+                    .w_full()
+                    .mb_2()
+                    .p_2p5()
+                    .rounded(cx.theme().radius)
+                    .border_1()
+                    .border_color(cx.theme().border)
+                    .bg(cx.theme().background)
+                    .h_flex()
+                    .items_start()
+                    .gap_2()
+                    .child(
+                        Icon::new(LucideIcon::Info)
+                            .xsmall()
+                            .text_color(cx.theme().primary),
+                    )
+                    .child(
+                        div()
+                            .v_flex()
+                            .gap_0p5()
+                            .child(
+                                div()
+                                    .text_xs()
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(cx.theme().foreground)
+                                    .child(order_title),
+                            )
+                            .child(
+                                div()
+                                    .text_xs()
+                                    .text_color(cx.theme().muted_foreground)
+                                    .child(order_desc),
+                            ),
+                    ),
+            );
+        }
+
         if !staged.is_empty() {
             let heading = self.t(&LocalizedMessage::new(keys::GIT_SECTION_STAGED));
             files_col = files_col.child(self.render_git_section(&heading, staged, true, cx));

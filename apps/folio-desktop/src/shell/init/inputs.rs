@@ -3,7 +3,7 @@
 use std::path::PathBuf;
 
 use folio_settings::config::FolioConfig;
-use gpui_kit::component::input::{InputEvent, InputState, TextareaState};
+use gpui_kit::component::input::{EditorState, InputEvent, InputState, TextareaState};
 use gpui_kit::component::tree::{TreeEvent, TreeState};
 use gpui_kit::{AppContext as _, Context, Entity, Focusable as _, KeystrokeEvent, Subscription, Window};
 
@@ -46,12 +46,18 @@ pub(super) struct AgentUiInputs {
     pub openrouter_key_sub: Subscription,
     pub acp_registry_filter_input: Entity<InputState>,
     pub acp_filter_sub: Subscription,
+    pub home_projects_filter_input: Entity<InputState>,
+    pub home_projects_filter_sub: Subscription,
+    pub assets_filter_input: Entity<InputState>,
+    pub assets_filter_sub: Subscription,
     pub skills_sh_query_input: Entity<InputState>,
     pub skills_sh_filter_sub: Subscription,
     pub acp_mcp_name_input: Entity<InputState>,
     pub acp_mcp_target_input: Entity<InputState>,
     pub custom_cli_name_input: Entity<InputState>,
     pub custom_cli_cmd_input: Entity<InputState>,
+    pub diagrams_source_input: Entity<EditorState>,
+    pub diagrams_filename_input: Entity<InputState>,
 }
 
 /// Creates an `InputState` with `placeholder` and binds `InputEvent::Change` to `setter`.
@@ -179,6 +185,7 @@ pub(super) fn init_shell_ui_inputs(
     }
 }
 
+#[expect(clippy::too_many_lines)]
 pub(super) fn init_agent_ui_inputs(
     config: &FolioConfig,
     window: &mut Window,
@@ -252,6 +259,14 @@ pub(super) fn init_agent_ui_inputs(
         bind_filter_input("Search ACP agents…", window, cx, |this, val| {
             this.acp_registry_filter = val;
         });
+    let (home_projects_filter_input, home_projects_filter_sub) =
+        bind_filter_input("Buscar proyecto", window, cx, |this, val| {
+            this.home_projects_filter = val;
+        });
+    let (assets_filter_input, assets_filter_sub) =
+        bind_filter_input("Filter images...", window, cx, |this, val| {
+            this.assets_filter = val;
+        });
     let (skills_sh_query_input, skills_sh_filter_sub) =
         bind_filter_input("Filter skills or search skills.sh…", window, cx, |this, val| {
             this.skills_sh_filter = val;
@@ -270,6 +285,10 @@ pub(super) fn init_agent_ui_inputs(
         openrouter_key_sub,
         acp_registry_filter_input,
         acp_filter_sub,
+        home_projects_filter_input,
+        home_projects_filter_sub,
+        assets_filter_input,
+        assets_filter_sub,
         skills_sh_query_input,
         skills_sh_filter_sub,
         acp_mcp_name_input: cx.new(|cx| InputState::new(window, cx).placeholder("Name (e.g. docs)")),
@@ -280,6 +299,15 @@ pub(super) fn init_agent_ui_inputs(
             .new(|cx| InputState::new(window, cx).placeholder("Name (e.g. Goose)")),
         custom_cli_cmd_input: cx
             .new(|cx| InputState::new(window, cx).placeholder("Command (e.g. goose)")),
+        diagrams_source_input: cx.new(|cx| {
+            EditorState::new(window, cx)
+                .default_value("flowchart LR\n  A[Inicio] --> B[Proceso]\n  B --> C[Resultado]")
+        }),
+        diagrams_filename_input: cx.new(|cx| {
+            InputState::new(window, cx)
+                .placeholder("diagram")
+                .default_value("diagram")
+        }),
     }
 }
 

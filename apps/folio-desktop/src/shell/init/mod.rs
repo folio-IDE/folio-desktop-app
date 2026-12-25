@@ -40,18 +40,44 @@ impl FolioShell {
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let config = FolioConfig::load_global().unwrap_or_default();
         let (locale, theme_mode) = init_appearance(&config, window, cx);
+        folio_settings::set_locale(locale.bcp47_code());
 
         let ui = init_shell_ui_inputs(window, cx);
         let agent = init_agent_ui_inputs(&config, window, cx);
         let ext = ExtensionsBootstrap::load(&config, theme_mode, window, cx);
         let rt = init_authoring_runtime(&ext.engine_catalog, &ext.engine_resolved_cache, window, cx);
 
+        let (app_bridge, mut app_rx) =
+            folio_agent::infrastructure::app_mcp::AppControlBridge::channel();
+        let app_mcp =
+            folio_agent::infrastructure::app_mcp::start_app_mcp_server(app_bridge).ok();
+
         let mut shell = Self::assemble_shell(config, locale, ui, agent, ext, rt, cx);
+        shell.sync_new_project_preview_tree(cx);
+        shell.app_mcp = app_mcp;
+        let window_handle = window.window_handle();
+        cx.spawn(async move |this, cx| {
+            while let Some(env) = app_rx.recv().await {
+                let res = window_handle.update(cx, |_, window, cx| {
+                    this.update(cx, |shell, cx| {
+                        shell.handle_app_control_command(env.command, window, cx)
+                    })
+                });
+                let reply = match res {
+                    Ok(Ok(inner)) => inner,
+                    Ok(Err(err)) => Err(format!("Folio UI unavailable: {err}")),
+                    Err(err) => Err(format!("Folio window unavailable: {err}")),
+                };
+                let _ = env.reply.send(reply);
+            }
+        })
+        .detach();
 
         Self::refresh_acp_registry(cx);
         shell.refresh_external_agents(cx);
         Self::refresh_remote_skills_catalog(cx);
         shell.bootstrap_required_toolchains(cx);
+        shell.ensure_latest_project_thumbnail(cx);
         if shell.onboarding_splash {
             Self::start_onboarding_splash_timer(cx);
         }
@@ -86,7 +112,6 @@ impl FolioShell {
             diagnostics_filter: crate::intelligence::diagnostics_panel::DiagnosticsFilter::All,
             diagnostics_active_file_only: false,
             diagnostics_collapsed_files: std::collections::HashSet::new(),
-            new_project_open: false,
             template_registry: TemplateRegistry::with_defaults(),
             new_project_name_input: ui.new_project_name_input,
             new_project_parent_dir,
@@ -100,7 +125,7 @@ impl FolioShell {
             new_project_layout: folio_authoring::workspace::ProjectLayout::default(),
             new_project_init_git: true,
             new_project_error: None,
-            new_project_engine_dropdown: None,
+            new_project_preview_tree: cx.new(|cx| gpui_kit::component::tree::TreeState::new(cx)),
             terminal_open: false,
             terminal_zoomed: false,
             bottom_terminals: Vec::new(),
@@ -111,6 +136,46 @@ impl FolioShell {
                 st.design_catalog.clone_from(&ext.design_catalog);
                 st
             },
+            doc_viewer_open: false,
+            doc_viewer_rail_outline: false,
+            doc_viewer_rail_width: std::rc::Rc::new(std::cell::Cell::new(164.0)),
+            doc_viewer_active_page: 0,
+            doc_viewer_zoom_pct: 72,
+            doc_viewer_scroll: gpui_kit::gpui::UniformListScrollHandle::new(),
+            assets_catalog_open: false,
+            assets_format_filter: crate::authoring::views::editor_area::AssetsFormatFilter::All,
+            assets_filter_input: agent.assets_filter_input,
+            assets_filter: String::new(),
+            _assets_filter_sub: agent.assets_filter_sub,
+            assets_catalog_items: Vec::new(),
+            assets_thumb_cache: HashMap::new(),
+            assets_thumb_lru: std::collections::VecDeque::new(),
+            assets_thumb_loading: BTreeSet::new(),
+            assets_thumb_failed: BTreeSet::new(),
+            assets_image_cache: gpui_kit::gpui::RetainAllImageCache::new(cx),
+            assets_scroll: gpui_kit::gpui::UniformListScrollHandle::new(),
+            diagrams_studio_open: false,
+            diagrams_engine: crate::authoring::views::editor_area::DiagramKind::Mermaid,
+            diagrams_output_format: crate::authoring::views::editor_area::DiagramOutputFormat::Svg,
+            diagrams_source_input: agent.diagrams_source_input,
+            diagrams_filename_input: agent.diagrams_filename_input,
+            diagrams_preview_path: None,
+            diagrams_preview_dims: None,
+            diagrams_preview_bytes: None,
+            diagrams_zoom_pct: 100,
+            diagrams_right_tab:
+                crate::authoring::views::editor_area::DiagramsRightTab::Preview,
+            diagrams_saved_preview_path: None,
+            diagrams_saved_preview_dims: None,
+            diagrams_saved_zoom_pct: 100,
+            project_settings_open: false,
+            project_files_items: Vec::new(),
+            project_files_dirty: false,
+            project_files_highlight: None,
+            project_files_pending_note: None,
+            diagrams_rendering: false,
+            diagrams_error: None,
+            diagrams_status_note: None,
             agent_panel: AgentPanelState::default(),
             agent_scroller: cx.new(|cx| MessageScrollerState::new(0, cx)),
             agent_scroller_sync: (String::new(), 0, 0),
@@ -274,6 +339,13 @@ impl FolioShell {
             home_selected_project: None,
             home_project_branches: Vec::new(),
             home_whats_new_open: false,
+            home_history_expanded_ws: BTreeSet::new(),
+            home_project_thumbs: HashMap::new(),
+            home_project_thumb_loading: BTreeSet::new(),
+            home_projects_filter_input: agent.home_projects_filter_input,
+            home_projects_filter: String::new(),
+            _home_projects_filter_sub: agent.home_projects_filter_sub,
+            project_snapshots: crate::shell::render::home::snapshots::ProjectSnapshotStore::load_default(),
             onboarding_open: !config.general.onboarding_completed,
             onboarding_splash: !config.general.onboarding_completed,
             onboarding_splash_progress: 0.0,
@@ -365,6 +437,7 @@ impl FolioShell {
             status_error: None,
             _tokio_runtime: rt.tokio_runtime,
             runtime_handle: rt.runtime_handle,
+            app_mcp: None,
             _palette_sub: ui.palette_sub,
             _branch_sub: ui.branch_sub,
             _search_sub: ui.search_sub,

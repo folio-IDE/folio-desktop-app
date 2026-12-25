@@ -1,6 +1,8 @@
 mod compose;
+pub(crate) mod motion;
 mod sections;
 mod sidebar;
+pub(crate) mod snapshots;
 
 use std::path::Path;
 
@@ -163,10 +165,14 @@ impl FolioShell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.workspace.is_none()
-            && let Some(root) = self.home_selected_project.clone()
-        {
-            self.load_workspace(&root, window, cx);
+        if let Some(root) = self.home_selected_project.clone() {
+            let already_loaded = self
+                .workspace
+                .as_ref()
+                .is_some_and(|ws| ws.root() == root);
+            if !already_loaded {
+                self.load_workspace(&root, window, cx);
+            }
         }
         if self.workspace.is_some() {
             self.editor_workspace_mode = true;
@@ -176,22 +182,31 @@ impl FolioShell {
 
     pub(crate) fn render_home_view(
         &mut self,
-        window: &Window,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         if self.home_section == HomeSection::Compose {
             self.sync_agent_scroller(cx);
         }
-        let sidebar = self.render_home_sidebar(cx);
+        let sidebar = self.render_home_sidebar(window, cx);
         let window_controls_bar = self.render_home_window_bar(window, cx);
 
         let is_compose = self.home_section == HomeSection::Compose;
-        let body = match self.home_section {
-            HomeSection::Compose => self.render_home_compose(cx).into_any_element(),
+        let raw_body = match self.home_section {
+            HomeSection::Compose => self.render_home_compose(window, cx).into_any_element(),
             HomeSection::Projects => self.render_home_projects(cx).into_any_element(),
+            HomeSection::NewProject => self.render_home_new_project(cx).into_any_element(),
             HomeSection::Styles => self.render_home_styles(cx).into_any_element(),
             HomeSection::Agents => self.render_home_agents(cx).into_any_element(),
         };
+        let section_id = match self.home_section {
+            HomeSection::Compose => "home-sec-compose",
+            HomeSection::Projects => "home-sec-projects",
+            HomeSection::NewProject => "home-sec-new-project",
+            HomeSection::Styles => "home-sec-styles",
+            HomeSection::Agents => "home-sec-agents",
+        };
+        let body = motion::section_fade_in(section_id, raw_body);
 
         div()
             .size_full()
@@ -257,7 +272,7 @@ impl FolioShell {
                                 .child(body)
                                 .into_any_element()
                         })
-                        .children(self.render_home_whats_new_overlay(cx)),
+                        .children(self.render_home_whats_new_overlay(window, cx)),
                 ),
             )
     }
@@ -281,19 +296,37 @@ impl FolioShell {
                     .h_flex()
                     .items_center()
                     .gap_2()
-                    .when(self.home_section != HomeSection::Compose, |el| {
+                    .when(self.home_section == HomeSection::NewProject, |el| {
                         el.child(
-                            Button::new("home-back-compose")
+                            Button::new("home-back-projects")
                                 .ghost()
                                 .xsmall()
-                                .icon(IconName::ChevronRight)
-                                .label("Inicio")
+                                .icon(IconName::ArrowLeft)
+                                .label("Proyectos")
                                 .on_click(cx.listener(|this, _, _, cx| {
-                                    this.home_section = HomeSection::Compose;
+                                    this.home_section = HomeSection::Projects;
+                                    this.new_project_error = None;
                                     cx.notify();
                                 })),
                         )
                     })
+                    .when(
+                        self.home_section != HomeSection::Compose
+                            && self.home_section != HomeSection::NewProject,
+                        |el| {
+                            el.child(
+                                Button::new("home-back-compose")
+                                    .ghost()
+                                    .xsmall()
+                                    .icon(IconName::ChevronRight)
+                                    .label("Inicio")
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        this.home_section = HomeSection::Compose;
+                                        cx.notify();
+                                    })),
+                            )
+                        },
+                    )
                     .when(has_project, |el| {
                         el.child(
                             Button::new("home-open-editor")

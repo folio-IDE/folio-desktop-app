@@ -108,7 +108,7 @@ impl FolioShell {
         }
         self.engine_installing.insert(engine_id.clone());
         self.engine_status = Some(format!("Installing {engine_id} toolchain…"));
-        if self.new_project_open {
+        if self.home_section == crate::shell::HomeSection::NewProject {
             self.new_project_error = None;
         }
         cx.notify();
@@ -235,7 +235,7 @@ impl FolioShell {
             }
             Err(err) => {
                 let msg = format!("Install failed: {err}");
-                if self.new_project_open {
+                if self.home_section == crate::shell::HomeSection::NewProject {
                     self.new_project_error = Some(format!("Install failed ({engine_id}): {err}"));
                 }
                 self.engine_status = Some(msg);

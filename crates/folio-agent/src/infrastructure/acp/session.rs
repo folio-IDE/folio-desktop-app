@@ -109,10 +109,10 @@ pub(super) fn try_create_session(
     cancelled: &Arc<AtomicBool>,
 ) -> Option<String> {
     if let Some(resume_sid) = options.resume_session_id.as_deref() {
-        let method = if capabilities.supports_resume {
-            Some("session/resume")
-        } else if capabilities.supports_load {
+        let method = if capabilities.supports_load {
             Some("session/load")
+        } else if capabilities.supports_resume {
+            Some("session/resume")
         } else {
             None
         };

@@ -1,9 +1,14 @@
 use super::super::*;
 use crate::shell::HomeSection;
 use folio_settings::i18n::locales::keys;
+use gpui_kit::assets::IconName as LucideIcon;
 use gpui_kit::component::Icon;
+use gpui_kit::component::input::Input;
 use gpui_kit::component::list::ListItem;
-use gpui_kit::gpui::ClickEvent;
+use gpui_kit::component::scroll::ScrollableElement as _;
+use gpui_kit::component::skeleton::Skeleton;
+use gpui_kit::component::tag::Tag;
+use gpui_kit::gpui::{AnyElement, ClickEvent, Image, ImageFormat, ObjectFit, img};
 
 impl FolioShell {
     pub(super) fn render_home_projects(&self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -33,49 +38,632 @@ impl FolioShell {
                     .on_click(cx.listener(Self::open_new_project_modal)),
             );
 
+        let featured_path = self
+            .home_selected_project
+            .clone()
+            .or_else(|| recents.first().cloned());
+        let featured_card = featured_path
+            .as_deref()
+            .map(|p| self.render_continue_where_left_off_card(p, cx));
+        let table_section = self.render_projects_table(&recents, &empty, cx);
+
         let list = div()
+            .id("home-projects-scroll")
             .w_full()
-            .rounded(cx.theme().radius_lg)
-            .border_1()
-            .border_color(cx.theme().border)
-            .overflow_hidden()
+            .flex_1()
+            .min_h_0()
+            .overflow_y_scrollbar()
             .v_flex()
-            .when(recents.is_empty(), |el| {
+            .gap_4()
+            .when_some(featured_card, gpui_kit::gpui::ParentElement::child)
+            .child(table_section);
+
+        div()
+            .w_full()
+            .max_w(px(760.0))
+            .h_full()
+            .min_h_0()
+            .v_flex()
+            .gap_4()
+            .child(render_section_header(title, actions, cx))
+            .child(list)
+    }
+
+    pub(super) fn render_home_new_project(&self, cx: &mut Context<Self>) -> AnyElement {
+        let name_value = self.new_project_name_input.read(cx).value().to_string();
+        let labels = NewProjectLabels {
+            title: self.t(&LocalizedMessage::new(keys::PROJECT_NEW_TITLE)),
+            subtitle: self.t(&LocalizedMessage::new(keys::PROJECT_NEW_SUBTITLE)),
+            name_label: self.t(&LocalizedMessage::new(keys::PROJECT_NEW_NAME)),
+            location_label: self.t(&LocalizedMessage::new(keys::PROJECT_NEW_LOCATION)),
+            browse_label: self.t(&LocalizedMessage::new(keys::PROJECT_NEW_BROWSE)),
+            format_label: self.t(&LocalizedMessage::new(keys::PROJECT_NEW_FORMAT_LABEL)),
+            style_pack_label: self.t(&LocalizedMessage::new(keys::PROJECT_NEW_STYLE_PACK_LABEL)),
+            language_label: self.t(&LocalizedMessage::new(keys::PROJECT_NEW_LANGUAGE_LABEL)),
+            structure_label: self.t(&LocalizedMessage::new(keys::PROJECT_NEW_STRUCTURE_LABEL)),
+            preview_label: self.t(&LocalizedMessage::new(keys::PROJECT_NEW_PREVIEW)),
+            preview_hint: self.t(&LocalizedMessage::new(keys::PROJECT_NEW_PREVIEW_HINT)),
+            init_git_label: self.t(&LocalizedMessage::new(keys::PROJECT_NEW_INIT_GIT)),
+            git_desc: self.t(&LocalizedMessage::new(keys::PROJECT_NEW_GIT_DESC)),
+            create_label: self.t(&LocalizedMessage::new(keys::PROJECT_NEW_CREATE)),
+            cancel_label: self.t(&LocalizedMessage::new(keys::PROJECT_NEW_CANCEL)),
+            arch_hybrid_title: self.t(&LocalizedMessage::new(keys::PROJECT_NEW_ARCH_HYBRID_TITLE)),
+            arch_hybrid_desc: self.t(&LocalizedMessage::new(keys::PROJECT_NEW_ARCH_HYBRID_DESC)),
+            arch_native_title: self.t(&LocalizedMessage::new(keys::PROJECT_NEW_ARCH_NATIVE_TITLE)),
+            arch_native_desc: self.t(&LocalizedMessage::new(keys::PROJECT_NEW_ARCH_NATIVE_DESC)),
+            arch_dual_title: self.t(&LocalizedMessage::new(keys::PROJECT_NEW_ARCH_DUAL_TITLE)),
+            arch_dual_desc: self.t(&LocalizedMessage::new(keys::PROJECT_NEW_ARCH_DUAL_DESC)),
+            layout_academic_desc: self.t(&LocalizedMessage::new(keys::PROJECT_NEW_LAYOUT_ACADEMIC_DESC)),
+            layout_simple_desc: self.t(&LocalizedMessage::new(keys::PROJECT_NEW_LAYOUT_SIMPLE_DESC)),
+        };
+
+        let view_state = NewProjectViewState {
+            name_input: &self.new_project_name_input,
+            name_value: &name_value,
+            parent_dir: &self.new_project_parent_dir,
+            architecture: self.new_project_architecture,
+            style_packs: &self.available_style_packs,
+            selected_preset_id: &self.new_project_preset_id,
+            language: self.new_project_language,
+            layout: self.new_project_layout,
+            init_git: self.new_project_init_git,
+            preview_tree: &self.new_project_preview_tree,
+            error: self.new_project_error.as_deref(),
+        };
+
+        let this_for_arch = cx.entity();
+        let this_for_preset = cx.entity();
+        let this_for_lang = cx.entity();
+        let this_for_layout = cx.entity();
+        let actions = NewProjectActions {
+            select_architecture: Box::new(move |arch, _, cx| {
+                this_for_arch.update(cx, |shell, cx| {
+                    shell.new_project_architecture = arch;
+                    shell.new_project_template_id = match arch {
+                        folio_authoring::workspace::ProjectArchitecture::Native => {
+                            "typst".to_owned()
+                        }
+                        folio_authoring::workspace::ProjectArchitecture::Dual
+                        | folio_authoring::workspace::ProjectArchitecture::Hybrid => {
+                            "pandoc-typst".to_owned()
+                        }
+                    };
+                    shell.new_project_error = None;
+                    shell.sync_new_project_preview_tree(cx);
+                    cx.notify();
+                });
+            }),
+            select_preset: Box::new(move |id, _, cx| {
+                this_for_preset.update(cx, |shell, cx| {
+                    shell.new_project_preset_id = id;
+                    cx.notify();
+                });
+            }),
+            select_language: Box::new(move |lang, _, cx| {
+                this_for_lang.update(cx, |shell, cx| {
+                    shell.new_project_language = lang;
+                    cx.notify();
+                });
+            }),
+            select_layout: Box::new(move |layout, _, cx| {
+                this_for_layout.update(cx, |shell, cx| {
+                    shell.new_project_layout = layout;
+                    shell.sync_new_project_preview_tree(cx);
+                    cx.notify();
+                });
+            }),
+            browse: cx.listener(Self::browse_new_project_dir),
+            create: cx.listener(Self::create_new_project),
+            close: cx.listener(Self::close_new_project_modal),
+            key_down: cx.listener(Self::on_new_project_key_down),
+            toggle_git: cx.listener(|this, checked: &bool, _, cx| {
+                this.new_project_init_git = *checked;
+                cx.notify();
+            }),
+        };
+
+        render_new_project_page(&view_state, &labels, actions, cx).into_any_element()
+    }
+
+    pub(crate) fn sync_new_project_preview_tree(&mut self, cx: &mut Context<Self>) {
+        let preview_labels = crate::authoring::new_project_modal::NewProjectPreviewLabels {
+            front_matter: self.t(&LocalizedMessage::new(keys::PROJECT_NEW_TREE_FRONT_MATTER)),
+            cover_page: self.t(&LocalizedMessage::new(keys::PROJECT_NEW_TREE_COVER_PAGE)),
+            chapters_per_file: self.t(&LocalizedMessage::new(keys::PROJECT_NEW_TREE_CHAPTERS_PER_FILE)),
+            intro: self.t(&LocalizedMessage::new(keys::PROJECT_NEW_TREE_INTRO)),
+            methods: self.t(&LocalizedMessage::new(keys::PROJECT_NEW_TREE_METHODS)),
+            markdown_doc: self.t(&LocalizedMessage::new(keys::PROJECT_NEW_TREE_MARKDOWN_DOC)),
+            main_doc: self.t(&LocalizedMessage::new(keys::PROJECT_NEW_TREE_MAIN_DOC)),
+            centralized_styling: self.t(&LocalizedMessage::new(keys::PROJECT_NEW_TREE_CENTRALIZED_STYLING)),
+            typst_styles: self.t(&LocalizedMessage::new(keys::PROJECT_NEW_TREE_TYPST_STYLES)),
+            images_diagrams: self.t(&LocalizedMessage::new(keys::PROJECT_NEW_TREE_IMAGES_DIAGRAMS)),
+            bibliography: self.t(&LocalizedMessage::new(keys::PROJECT_NEW_TREE_BIBLIOGRAPHY)),
+            project_settings: self.t(&LocalizedMessage::new(keys::PROJECT_NEW_TREE_PROJECT_SETTINGS)),
+            typst_chapters: self.t(&LocalizedMessage::new(keys::PROJECT_NEW_TREE_TYPST_CHAPTERS)),
+            markdown_content: self.t(&LocalizedMessage::new(keys::PROJECT_NEW_TREE_MARKDOWN_CONTENT)),
+            markdown_entry: self.t(&LocalizedMessage::new(keys::PROJECT_NEW_TREE_MARKDOWN_ENTRY)),
+            print_edition: self.t(&LocalizedMessage::new(keys::PROJECT_NEW_TREE_PRINT_EDITION)),
+            typst_entry: self.t(&LocalizedMessage::new(keys::PROJECT_NEW_TREE_TYPST_ENTRY)),
+            shared_assets: self.t(&LocalizedMessage::new(keys::PROJECT_NEW_TREE_SHARED_ASSETS)),
+        };
+        let items = crate::authoring::new_project_modal::build_new_project_preview_items(
+            self.new_project_architecture,
+            self.new_project_layout,
+            &preview_labels,
+        );
+        self.new_project_preview_tree.update(cx, |tree_state, cx| {
+            tree_state.set_items(items, cx);
+        });
+    }
+
+    fn render_projects_table(
+        &self,
+        recents: &[PathBuf],
+        empty: &str,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let query = self.home_projects_filter.trim().to_lowercase();
+        let filtered_recents: Vec<PathBuf> = recents
+            .iter()
+            .filter(|p| {
+                if query.is_empty() {
+                    return true;
+                }
+                let name = p
+                    .file_name()
+                    .map(|n| n.to_string_lossy().to_lowercase())
+                    .unwrap_or_default();
+                let title = self
+                    .project_snapshots
+                    .get(p)
+                    .and_then(|s| s.title.as_deref())
+                    .map(str::to_lowercase)
+                    .unwrap_or_default();
+                name.contains(&query)
+                    || title.contains(&query)
+                    || p.to_string_lossy().to_lowercase().contains(&query)
+            })
+            .cloned()
+            .collect();
+
+        let table_header = div()
+            .w_full()
+            .h_flex()
+            .items_center()
+            .justify_between()
+            .gap_3()
+            .pt_2()
+            .child(
+                div()
+                    .text_sm()
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(cx.theme().foreground)
+                    .child(self.t(&LocalizedMessage::new(keys::HOME_PROJECTS_ALL_TITLE))),
+            )
+            .child(
+                div().w(px(220.0)).child(
+                    Input::new(&self.home_projects_filter_input)
+                        .small()
+                        .prefix(Icon::new(LucideIcon::Search).xsmall()),
+                ),
+            );
+
+        let columns_bar = div()
+            .w_full()
+            .px_3()
+            .py_1p5()
+            .border_b_1()
+            .border_color(cx.theme().border)
+            .h_flex()
+            .items_center()
+            .gap_3()
+            .text_xs()
+            .text_color(cx.theme().muted_foreground)
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .child(self.t(&LocalizedMessage::new(keys::HOME_PROJECTS_COL_NAME))),
+            )
+            .child(
+                div()
+                    .w(px(130.0))
+                    .flex_shrink_0()
+                    .child(self.t(&LocalizedMessage::new(keys::HOME_PROJECTS_COL_FORMAT))),
+            )
+            .child(
+                div()
+                    .w(px(64.0))
+                    .flex_shrink_0()
+                    .child(self.t(&LocalizedMessage::new(keys::HOME_PROJECTS_COL_PAGES))),
+            )
+            .child(
+                div()
+                    .w(px(90.0))
+                    .flex_shrink_0()
+                    .child(self.t(&LocalizedMessage::new(keys::HOME_PROJECTS_COL_MODIFIED))),
+            )
+            .child(div().w(px(32.0)).flex_shrink_0());
+
+        let empty_msg = empty.to_owned();
+        let rows_box = div()
+            .w_full()
+            .v_flex()
+            .child(columns_bar)
+            .when(filtered_recents.is_empty(), |el| {
                 el.child(
                     div()
                         .p_6()
                         .text_sm()
                         .text_center()
                         .text_color(cx.theme().muted_foreground)
-                        .child(empty),
+                        .child(empty_msg),
                 )
             })
-            .children(recents.into_iter().enumerate().map(|(ix, path)| {
-                let name = path.file_name().map_or_else(
-                    || path.to_string_lossy().into_owned(),
-                    |n| n.to_string_lossy().into_owned(),
-                );
-                let full = path.display().to_string();
-                ListItem::new(("home-recent-project", ix))
-                    .py_2p5()
-                    .px_3()
-                    .border_b_1()
-                    .border_color(cx.theme().border)
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.select_home_project(Some(path.clone()), cx);
-                        this.home_section = HomeSection::Compose;
-                        cx.notify();
-                    }))
-                    .child(render_section_row(name, full, false, cx))
+            .children(filtered_recents.into_iter().enumerate().map(|(ix, path)| {
+                self.render_home_project_table_row(ix, &path, cx)
             }));
+
+        div().w_full().v_flex().gap_2().child(table_header).child(rows_box)
+    }
+
+    pub(crate) fn update_active_project_snapshot(&mut self) {
+        let Some(ws) = &self.workspace else {
+            return;
+        };
+        let ws_root = ws.root().to_path_buf();
+        let mut snap = self
+            .project_snapshots
+            .get(&ws_root)
+            .cloned()
+            .unwrap_or_else(|| super::snapshots::inspect_project_snapshot_from_disk(&ws_root));
+        if let Some(doc) = self.active_doc() {
+            snap.last_file = Some(doc.as_str().to_owned());
+        }
+        match &self.preview {
+            crate::authoring::preview::PreviewContent::Pages(pages) if !pages.is_empty() => {
+                snap.page_count = Some(pages.len());
+            }
+            crate::authoring::preview::PreviewContent::LazyPdf { page_count, .. } => {
+                snap.page_count = Some(*page_count);
+            }
+            _ => {}
+        }
+        snap.diagnostics_count = self.diagnostics.len();
+        snap.updated_epoch_secs = folio_agent::infrastructure::threads::now_epoch_secs();
+        self.project_snapshots.upsert(&ws_root, snap);
+    }
+
+    pub(crate) fn ensure_latest_project_thumbnail(&mut self, cx: &mut Context<Self>) {
+        let target = self
+            .home_selected_project
+            .clone()
+            .or_else(|| self.config.general.recent_workspaces.first().cloned());
+        if let Some(ws_path) = target {
+            self.ensure_home_project_thumbnail(&ws_path, cx);
+        }
+        let recents = self.config.general.recent_workspaces.clone();
+        for ws in recents {
+            if self.project_snapshots.get(&ws).is_none() {
+                let snap = super::snapshots::inspect_project_snapshot_from_disk(&ws);
+                self.project_snapshots.upsert(&ws, snap);
+            }
+        }
+    }
+
+    pub(crate) fn ensure_home_project_thumbnail(
+        &mut self,
+        ws_path: &std::path::Path,
+        cx: &mut Context<Self>,
+    ) {
+        let needs_thumb = !self.home_project_thumbs.contains_key(ws_path)
+            && !self.home_project_thumb_loading.contains(ws_path);
+        let needs_snap = self.project_snapshots.get(ws_path).is_none();
+        if !needs_thumb && !needs_snap {
+            return;
+        }
+        let typst_bin = self
+            .active_engine_binaries
+            .get("typst")
+            .and_then(|rw| rw.read().ok().and_then(|g| g.clone()))
+            .unwrap_or_else(|| PathBuf::from("typst"));
+        let ws_owned = ws_path.to_path_buf();
+        if needs_thumb {
+            self.home_project_thumb_loading.insert(ws_owned.clone());
+        }
+
+        cx.spawn(async move |this, cx| {
+            let ws_bg = ws_owned.clone();
+            let (thumb_res, snap_res) = std::thread::spawn(move || {
+                let thumb = if needs_thumb {
+                    render_project_thumbnail(&typst_bin, &ws_bg)
+                } else {
+                    None
+                };
+                let snap = if needs_snap {
+                    Some(super::snapshots::inspect_project_snapshot_from_disk(&ws_bg))
+                } else {
+                    None
+                };
+                (thumb, snap)
+            })
+            .join()
+            .unwrap_or((None, None));
+
+            let _ = this.update(cx, |shell, cx| {
+                if needs_thumb {
+                    shell.home_project_thumb_loading.remove(&ws_owned);
+                    shell
+                        .home_project_thumbs
+                        .insert(ws_owned.clone(), thumb_res.map(Arc::new));
+                }
+                if let Some(snap) = snap_res {
+                    shell.project_snapshots.upsert(&ws_owned, snap);
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    fn render_continue_where_left_off_card(
+        &self,
+        path: &std::path::Path,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let snap = self.project_snapshots.get(path);
+        let folder_name = path.file_name().map_or_else(
+            || path.to_string_lossy().into_owned(),
+            |n| n.to_string_lossy().into_owned(),
+        );
+        let title = snap
+            .and_then(|s| s.title.as_deref())
+            .filter(|t| !t.trim().is_empty())
+            .unwrap_or(&folder_name)
+            .to_owned();
+        let subtitle = snap
+            .and_then(|s| s.last_file.as_deref())
+            .map_or_else(|| path.display().to_string(), str::to_owned);
+        let pages_label = snap.and_then(|s| s.page_count).map(|n| {
+            self.t(
+                &LocalizedMessage::new(keys::HOME_PROJECTS_PAGES_PILL)
+                    .with_plural_count(i64::try_from(n).unwrap_or(i64::MAX))
+                    .with_arg("count", n.to_string()),
+            )
+        });
+        let diag_count = snap.map_or(0, |s| s.diagnostics_count);
+        let diag_label = self.t(
+            &LocalizedMessage::new(keys::HOME_PROJECTS_ISSUES_PILL)
+                .with_plural_count(i64::try_from(diag_count).unwrap_or(i64::MAX))
+                .with_arg("count", diag_count.to_string()),
+        );
+        let pills = render_snapshot_pills(snap, pages_label, diag_label);
+        let thumb_el = self.render_project_thumb_box(path, cx);
+        let path_open = path.to_path_buf();
 
         div()
             .w_full()
-            .max_w(px(640.0))
-            .v_flex()
+            .p_4()
+            .rounded(cx.theme().radius_lg)
+            .border_1()
+            .border_color(cx.theme().border)
+            .bg(cx.theme().popover)
+            .h_flex()
+            .items_center()
+            .justify_between()
             .gap_4()
-            .child(render_section_header(title, actions, cx))
-            .child(list)
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .h_flex()
+                    .items_center()
+                    .gap_4()
+                    .when_some(thumb_el, gpui_kit::gpui::ParentElement::child)
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .v_flex()
+                            .gap_1()
+                            .child(
+                                div()
+                                    .text_xs()
+                                    .text_color(cx.theme().muted_foreground)
+                                    .child(self.t(&LocalizedMessage::new(keys::HOME_PROJECTS_CONTINUE))),
+                            )
+                            .child(
+                                div()
+                                    .truncate()
+                                    .text_base()
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(cx.theme().foreground)
+                                    .child(title),
+                            )
+                            .child(
+                                div()
+                                    .truncate()
+                                    .text_xs()
+                                    .text_color(cx.theme().muted_foreground)
+                                    .child(subtitle),
+                            )
+                            .child(pills),
+                    ),
+            )
+            .child(
+                Button::new("home-featured-open")
+                    .outline()
+                    .small()
+                    .label(self.t(&LocalizedMessage::new(keys::HOME_PROJECTS_OPEN)))
+                    .on_click(cx.listener(move |this, _, win, cx| {
+                        this.select_home_project(Some(path_open.clone()), cx);
+                        this.open_home_project_in_editor(win, cx);
+                    })),
+            )
+    }
+
+    fn render_home_project_table_row(
+        &self,
+        ix: usize,
+        path: &std::path::Path,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let (title, format_label, pages_label, modified_label) =
+            format_project_row_meta(path, self.project_snapshots.get(path));
+        let display_path = path.display().to_string();
+        let is_selected = self.home_selected_project.as_deref() == Some(path);
+        let path_open = path.to_path_buf();
+        let path_new = path.to_path_buf();
+
+        ListItem::new(("home-project-row", ix))
+            .py_2p5()
+            .px_3()
+            .border_b_1()
+            .border_color(cx.theme().border)
+            .selected(is_selected)
+            .on_click(cx.listener(move |this, _, _, cx| {
+                this.select_home_project(Some(path_open.clone()), cx);
+                this.home_section = HomeSection::Compose;
+                cx.notify();
+            }))
+            .child(
+                div()
+                    .w_full()
+                    .h_flex()
+                    .items_center()
+                    .gap_3()
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .h_flex()
+                            .items_center()
+                            .gap_2p5()
+                            .child(
+                                Icon::new(LucideIcon::FileText)
+                                    .small()
+                                    .text_color(cx.theme().muted_foreground),
+                            )
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .v_flex()
+                                    .child(
+                                        div()
+                                            .truncate()
+                                            .text_sm()
+                                            .font_weight(FontWeight::MEDIUM)
+                                            .text_color(cx.theme().foreground)
+                                            .child(title),
+                                    )
+                                    .child(
+                                        div()
+                                            .truncate()
+                                            .text_xs()
+                                            .text_color(cx.theme().muted_foreground)
+                                            .child(display_path),
+                                    ),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .w(px(130.0))
+                            .flex_shrink_0()
+                            .truncate()
+                            .text_xs()
+                            .text_color(cx.theme().muted_foreground)
+                            .child(format_label),
+                    )
+                    .child(
+                        div()
+                            .w(px(64.0))
+                            .flex_shrink_0()
+                            .text_xs()
+                            .text_color(cx.theme().muted_foreground)
+                            .child(pages_label),
+                    )
+                    .child(
+                        div()
+                            .w(px(90.0))
+                            .flex_shrink_0()
+                            .text_xs()
+                            .text_color(cx.theme().muted_foreground)
+                            .child(modified_label),
+                    )
+                    .child(
+                        div()
+                            .w(px(32.0))
+                            .flex_shrink_0()
+                            .h_flex()
+                            .justify_end()
+                            .child(Self::render_project_row_new_btn(ix, path_new, cx)),
+                    ),
+            )
+    }
+
+    fn render_project_row_new_btn(
+        ix: usize,
+        path_new: PathBuf,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        Button::new(("home-proj-row-new", ix))
+            .ghost()
+            .xsmall()
+            .icon(IconName::Plus)
+            .tooltip("New conversation")
+            .on_click(cx.listener(move |this, _, win, cx| {
+                this.select_home_project(Some(path_new.clone()), cx);
+                let kind = this.agent_panel.current_thread().map_or(
+                    folio_agent::infrastructure::threads::ThreadKind::FolioAgent,
+                    |t| t.kind.clone(),
+                );
+                this.start_new_agent_thread_kind(&kind, win, cx);
+                this.home_section = HomeSection::Compose;
+                cx.notify();
+            }))
+    }
+
+    fn render_project_thumb_box(
+        &self,
+        path: &std::path::Path,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        if self.home_project_thumb_loading.contains(path) {
+            return Some(
+                Skeleton::new()
+                    .w(px(124.0))
+                    .h(px(175.0))
+                    .rounded(cx.theme().radius)
+                    .into_any_element(),
+            );
+        }
+        let thumb = self.home_project_thumbs.get(path)?.as_ref()?;
+        let path_open = path.to_path_buf();
+        Some(
+            div()
+                .id("home-project-latest-thumb")
+                .w(px(124.0))
+                .h(px(175.0))
+                .flex_shrink_0()
+                .rounded(cx.theme().radius)
+                .border_1()
+                .border_color(cx.theme().border)
+                .bg(gpui_kit::gpui::white())
+                .overflow_hidden()
+                .shadow_sm()
+                .cursor_pointer()
+                .on_click(cx.listener(move |this, _, win, cx| {
+                    this.select_home_project(Some(path_open.clone()), cx);
+                    this.open_home_project_in_editor(win, cx);
+                }))
+                .child(
+                    img(Arc::clone(thumb))
+                        .size_full()
+                        .object_fit(ObjectFit::Contain),
+                )
+                .into_any_element(),
+        )
     }
 
     pub(super) fn render_home_styles(&self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -220,4 +808,224 @@ fn render_section_row(
                 ),
         )
         .child(Icon::new(if checked { IconName::Check } else { IconName::ChevronRight }).small())
+}
+
+fn format_project_row_meta(
+    path: &std::path::Path,
+    snap: Option<&super::snapshots::ProjectSnapshot>,
+) -> (String, String, String, String) {
+    let folder_name = path.file_name().map_or_else(
+        || path.to_string_lossy().into_owned(),
+        |n| n.to_string_lossy().into_owned(),
+    );
+    let title = snap
+        .and_then(|s| s.title.as_deref())
+        .filter(|t| !t.trim().is_empty())
+        .unwrap_or(&folder_name)
+        .to_owned();
+    let format_label = match (
+        snap.and_then(|s| s.preset.as_deref()),
+        snap.and_then(|s| s.language.as_deref()),
+    ) {
+        (Some(p), Some(l)) => format!("{p}, {l}"),
+        (Some(p), None) => p.to_owned(),
+        (None, Some(l)) => l.to_owned(),
+        (None, None) => "—".to_owned(),
+    };
+    let pages_label = snap
+        .and_then(|s| s.page_count)
+        .map_or_else(|| "—".to_owned(), |n| n.to_string());
+    let modified_label = snap
+        .map(|s| s.updated_epoch_secs)
+        .filter(|t| *t > 0)
+        .map_or_else(
+            || "—".to_owned(),
+            folio_agent::infrastructure::threads::format_relative_age,
+        );
+    (title, format_label, pages_label, modified_label)
+}
+
+fn render_snapshot_pills(
+    snap: Option<&super::snapshots::ProjectSnapshot>,
+    pages_label: Option<SharedString>,
+    diag_label: SharedString,
+) -> impl IntoElement + use<> {
+    let preset_lang = match (
+        snap.and_then(|s| s.preset.as_deref()),
+        snap.and_then(|s| s.language.as_deref()),
+    ) {
+        (Some(p), Some(l)) => Some(format!("{p}, {l}")),
+        (Some(p), None) => Some(p.to_owned()),
+        (None, Some(l)) => Some(l.to_owned()),
+        (None, None) => None,
+    };
+    let diag_count = snap.map_or(0, |s| s.diagnostics_count);
+
+    div()
+        .pt_1()
+        .h_flex()
+        .items_center()
+        .gap_1p5()
+        .when_some(preset_lang, |el, label| {
+            el.child(Tag::secondary().xsmall().child(label))
+        })
+        .when_some(pages_label, |el, label| {
+            el.child(Tag::secondary().xsmall().child(label))
+        })
+        .child(if diag_count > 0 {
+            Tag::warning().xsmall().child(diag_label)
+        } else {
+            Tag::secondary().xsmall().child(diag_label)
+        })
+}
+
+fn render_project_thumbnail(
+    typst_bin: &std::path::Path,
+    ws_root: &std::path::Path,
+) -> Option<Image> {
+    if let Some(pdf_path) = find_dist_pdf(ws_root)
+        && let Some(img) = rasterize_pdf_first_page(&pdf_path)
+    {
+        return Some(img);
+    }
+    if let Some(entry) = resolve_project_typst_entry(ws_root)
+        && let Some(img) = render_first_page_png(typst_bin, ws_root, &entry)
+    {
+        return Some(img);
+    }
+    if let Some(md_entry) = resolve_project_markdown_entry(ws_root) {
+        return render_markdown_first_page_png(typst_bin, ws_root, &md_entry);
+    }
+    None
+}
+
+fn find_dist_pdf(ws_root: &std::path::Path) -> Option<PathBuf> {
+    let dist = ws_root.join("dist");
+    let entries = std::fs::read_dir(dist).ok()?;
+    for entry in entries.flatten() {
+        let p = entry.path();
+        if p.extension()
+            .and_then(|e| e.to_str())
+            .is_some_and(|e| e.eq_ignore_ascii_case("pdf"))
+        {
+            return Some(p);
+        }
+    }
+    None
+}
+
+fn rasterize_pdf_first_page(pdf_path: &std::path::Path) -> Option<Image> {
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_nanos());
+    let prefix = std::env::temp_dir().join(format!("folio-pdf-thumb-{stamp}"));
+    let out_png = prefix.with_extension("png");
+    let output = std::process::Command::new("pdftoppm")
+        .arg("-png")
+        .arg("-f")
+        .arg("1")
+        .arg("-l")
+        .arg("1")
+        .arg("-r")
+        .arg("120")
+        .arg("-singlefile")
+        .arg(pdf_path)
+        .arg(&prefix)
+        .output()
+        .ok()?;
+    if !output.status.success() {
+        let _ = std::fs::remove_file(&out_png);
+        return None;
+    }
+    let bytes = std::fs::read(&out_png).ok()?;
+    let _ = std::fs::remove_file(&out_png);
+    Some(Image::from_bytes(ImageFormat::Png, bytes))
+}
+
+fn resolve_project_typst_entry(ws_root: &std::path::Path) -> Option<PathBuf> {
+    for rel in ["typst/main.typ", "main.typ"] {
+        let candidate = ws_root.join(rel);
+        if candidate.is_file() {
+            return Some(candidate);
+        }
+    }
+    None
+}
+
+fn resolve_project_markdown_entry(ws_root: &std::path::Path) -> Option<PathBuf> {
+    let index = ws_root.join("content/index.md");
+    if index.is_file() {
+        return Some(index);
+    }
+    let content_dir = ws_root.join("content");
+    let mut mds: Vec<PathBuf> = std::fs::read_dir(content_dir)
+        .ok()?
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| {
+            p.extension()
+                .and_then(|e| e.to_str())
+                .is_some_and(|e| e.eq_ignore_ascii_case("md"))
+        })
+        .collect();
+    mds.sort();
+    mds.into_iter().next()
+}
+
+fn render_markdown_first_page_png(
+    typst_bin: &std::path::Path,
+    ws_root: &std::path::Path,
+    md_path: &std::path::Path,
+) -> Option<Image> {
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_nanos());
+    let tmp_typ = std::env::temp_dir().join(format!("folio-md-thumb-{stamp}.typ"));
+    let pandoc = std::process::Command::new("pandoc")
+        .arg(md_path)
+        .arg("--from=markdown")
+        .arg("--to=typst")
+        .arg("-o")
+        .arg(&tmp_typ)
+        .output()
+        .ok()?;
+    if !pandoc.status.success() {
+        let _ = std::fs::remove_file(&tmp_typ);
+        return None;
+    }
+    let img = render_first_page_png(typst_bin, ws_root, &tmp_typ);
+    let _ = std::fs::remove_file(&tmp_typ);
+    img
+}
+
+fn render_first_page_png(
+    typst_bin: &std::path::Path,
+    ws_root: &std::path::Path,
+    entry: &std::path::Path,
+) -> Option<Image> {
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_nanos());
+    let out_path = std::env::temp_dir().join(format!("folio-thumb-{stamp}.png"));
+    let output = std::process::Command::new(typst_bin)
+        .arg("compile")
+        .arg("--root")
+        .arg(ws_root)
+        .arg("--pages")
+        .arg("1")
+        .arg("--format")
+        .arg("png")
+        .arg("--ppi")
+        .arg("144")
+        .arg(entry)
+        .arg(&out_path)
+        .output()
+        .ok()?;
+    if !output.status.success() {
+        let _ = std::fs::remove_file(&out_path);
+        return None;
+    }
+    let bytes = std::fs::read(&out_path).ok()?;
+    let _ = std::fs::remove_file(&out_path);
+    Some(Image::from_bytes(ImageFormat::Png, bytes))
 }

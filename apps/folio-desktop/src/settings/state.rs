@@ -4,7 +4,8 @@ use crate::extensions::syntax_theme::apply_folio_highlight_theme;
 use crate::shell::FolioShell;
 use folio_settings::config::{FolioConfig, LocalePreference};
 use folio_settings::i18n::locales::{self, keys};
-use folio_settings::i18n::{InMemoryCatalog, LocalizedMessage};
+use folio_settings::i18n::LocalizedMessage;
+use folio_settings::i18n::locales::RustI18nCatalog;
 use gpui_kit::component::{ActiveTheme as _, Theme, ThemeMode};
 use gpui_kit::gpui::{ClickEvent, Context, Pixels, Point, Window, px};
 use std::sync::Arc;
@@ -31,7 +32,14 @@ impl UiLocale {
         }
     }
 
-    pub(crate) fn catalog(self) -> InMemoryCatalog {
+    pub(crate) const fn bcp47_code(self) -> &'static str {
+        match self {
+            Self::English => "en",
+            Self::Spanish => "es",
+        }
+    }
+
+    pub(crate) fn catalog(self) -> RustI18nCatalog {
         match self {
             Self::English => locales::english(),
             Self::Spanish => locales::spanish(),
@@ -154,11 +162,13 @@ impl FolioShell {
     pub(crate) fn toggle_locale(&mut self, _: &ClickEvent, _: &mut Window, cx: &mut Context<Self>) {
         self.locale = self.locale.toggle();
         self.active_catalog = self.locale.catalog();
+        folio_settings::set_locale(self.locale.bcp47_code());
         self.config.general.locale = match self.locale {
             UiLocale::English => LocalePreference::En,
             UiLocale::Spanish => LocalePreference::Es,
         };
         self.persist_config();
+        self.sync_new_project_preview_tree(cx);
         cx.notify();
     }
 

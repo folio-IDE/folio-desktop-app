@@ -50,7 +50,9 @@ fn compose_bundle_items_checked(
     resolver: Option<&dyn WorkspaceFileResolver>,
 ) -> Result<String, CoreError> {
     let mut out = String::new();
-    emit_bundle_preamble(&mut out, config);
+    if !emit_style_template_preamble(&mut out, config) {
+        emit_bundle_preamble(&mut out, config);
+    }
 
     let has_explicit_toc = items.iter().any(|item| match item {
         BundleItem::TableOfContents => true,
@@ -64,43 +66,101 @@ fn compose_bundle_items_checked(
         out.push_str("#outline(indent: auto)\n#pagebreak(weak: true)\n\n");
     }
 
-    for (idx, item) in items.iter().enumerate() {
+    let converted_chapters = convert_bundle_items_parallel(items, config, resolver)?;
+
+    for (idx, chapter) in converted_chapters.into_iter().enumerate() {
         if idx > 0 && config.page_break_between_files {
             out.push_str("\n#pagebreak(weak: true)\n\n");
         }
-        match item {
-            BundleItem::TableOfContents => {
-                out.push_str("#outline(indent: auto)\n");
-            }
-            BundleItem::File(file) => {
-                let doc_dir = file.relative_path.parent();
-                if file.is_markdown {
-                    if let Some(pandoc_bin) = config.pandoc_bin.as_deref() {
-                        let converted = pandoc_markdown_to_typst(
-                            pandoc_bin,
-                            &file.content,
-                            doc_dir,
-                            resolver,
-                        )?;
-                        out.push_str(&converted);
-                    } else {
-                        out.push_str(&markdown_to_typst_with_resolver(
-                            &file.content,
-                            doc_dir,
-                            resolver,
-                        ));
-                    }
-                } else {
-                    out.push_str(&rebase_typst_paths(&file.content, doc_dir, resolver));
-                }
-            }
-        }
+        out.push_str(&chapter);
         if !out.ends_with('\n') {
             out.push('\n');
         }
     }
 
     Ok(out)
+}
+
+fn pandoc_cache_key(
+    pandoc_bin: &std::path::Path,
+    doc_dir: Option<&std::path::Path>,
+    markdown: &str,
+) -> u64 {
+    use std::hash::{Hash as _, Hasher as _};
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    pandoc_bin.hash(&mut hasher);
+    doc_dir.hash(&mut hasher);
+    markdown.hash(&mut hasher);
+    hasher.finish()
+}
+
+fn pandoc_chapter_cache() -> &'static std::sync::Mutex<std::collections::HashMap<u64, String>> {
+    static CACHE: std::sync::OnceLock<
+        std::sync::Mutex<std::collections::HashMap<u64, String>>,
+    > = std::sync::OnceLock::new();
+    CACHE.get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()))
+}
+
+fn convert_bundle_items_parallel(
+    items: &[BundleItem],
+    config: &PdfBundleConfig,
+    resolver: Option<&dyn WorkspaceFileResolver>,
+) -> Result<Vec<String>, CoreError> {
+    let results: Vec<Result<String, CoreError>> = std::thread::scope(|scope| {
+        let mut handles = Vec::with_capacity(items.len());
+        for item in items {
+            handles.push(scope.spawn(move || match item {
+                BundleItem::TableOfContents => Ok("#outline(indent: auto)\n".to_owned()),
+                BundleItem::File(file) => {
+                    let doc_dir = file.relative_path.parent();
+                    if file.is_markdown {
+                        if let Some(pandoc_bin) = config.pandoc_bin.as_deref() {
+                            let key = pandoc_cache_key(pandoc_bin, doc_dir, &file.content);
+                            if let Ok(guard) = pandoc_chapter_cache().lock()
+                                && let Some(cached) = guard.get(&key)
+                            {
+                                return Ok(cached.clone());
+                            }
+                            let converted = pandoc_markdown_to_typst(
+                                pandoc_bin,
+                                &file.content,
+                                doc_dir,
+                                resolver,
+                            )?;
+                            if let Ok(mut guard) = pandoc_chapter_cache().lock() {
+                                if guard.len() > 256 {
+                                    guard.clear();
+                                }
+                                guard.insert(key, converted.clone());
+                            }
+                            Ok(converted)
+                        } else {
+                            Ok(markdown_to_typst_with_resolver(
+                                &file.content,
+                                doc_dir,
+                                resolver,
+                            ))
+                        }
+                    } else {
+                        Ok(rebase_typst_paths(&file.content, doc_dir, resolver))
+                    }
+                }
+            }));
+        }
+        handles
+            .into_iter()
+            .map(|h| {
+                h.join().unwrap_or_else(|_| {
+                    Err(CoreError::EngineFailure {
+                        engine: "pandoc".to_owned(),
+                        reason: "Pandoc worker thread panicked".to_owned(),
+                    })
+                })
+            })
+            .collect()
+    });
+
+    results.into_iter().collect()
 }
 
 /// Converts a Markdown document (including raw `{=typst}` blocks) to Typst using `pandoc`.
@@ -158,6 +218,44 @@ pub fn pandoc_markdown_to_typst(
 
     let typst = String::from_utf8_lossy(&output.stdout);
     Ok(rebase_typst_paths(&typst, doc_dir, resolver))
+}
+
+fn emit_style_template_preamble(out: &mut String, config: &PdfBundleConfig) -> bool {
+    let style_rel = config.style_template.clone().or_else(|| {
+        config
+            .workspace_root
+            .as_deref()
+            .and_then(|root| super::style::discover_style_template(root, None))
+    });
+    let Some(style_rel) = style_rel else {
+        return false;
+    };
+    let style_src = config
+        .workspace_root
+        .as_deref()
+        .and_then(|root| std::fs::read_to_string(root.join(&style_rel)).ok());
+    let Some(style_src) = style_src else {
+        return false;
+    };
+    if style_src.trim().is_empty() {
+        return false;
+    }
+
+    let style_posix = style_rel
+        .to_string_lossy()
+        .replace('\\', "/")
+        .trim_start_matches('/')
+        .to_owned();
+    if style_src.contains("let project(") {
+        let _ = writeln!(
+            out,
+            "#import \"/{style_posix}\": project\n#show: project.with()\n"
+        );
+    } else {
+        out.push_str(&style_src);
+        out.push_str("\n\n");
+    }
+    true
 }
 
 fn emit_bundle_preamble(out: &mut String, config: &PdfBundleConfig) {
@@ -243,6 +341,7 @@ fn sanitize_hex_color<'a>(raw: &'a str, fallback: &'static str) -> &'a str {
 #[derive(Debug)]
 pub struct CompiledPdfDocument {
     pdf_file: Option<Arc<TempPdfFile>>,
+    pdf_bytes: Option<Arc<Vec<u8>>>,
     typst_bin: Option<PathBuf>,
     workspace_root: Option<PathBuf>,
     page_count: usize,
@@ -262,6 +361,11 @@ impl CompiledPdfDocument {
     /// Rasterizes a single page (`0`-indexed) at `dpi` as PNG bytes on demand.
     #[must_use]
     pub fn render_page_png(&self, page_index: usize, dpi: u16) -> Option<Vec<u8>> {
+        if let Some(ref bytes) = self.pdf_bytes
+            && let Some(png) = render_pdf_bytes_page_png(bytes, page_index, dpi)
+        {
+            return Some(png);
+        }
         if let Some(ref typst_bin) = self.typst_bin {
             return render_typst_page_png(
                 typst_bin,
@@ -286,6 +390,12 @@ impl CompiledPdfDocument {
     /// Extracts the PDF's hierarchical bookmark/outline tree, if present.
     #[must_use]
     pub fn extract_outline(&self) -> Vec<PdfOutlineItem> {
+        if let Some(ref bytes) = self.pdf_bytes {
+            let outline = extract_pdf_bytes_outline(bytes);
+            if !outline.is_empty() {
+                return outline;
+            }
+        }
         let Some(pdf) = self.pdf_file.as_ref() else {
             return Vec::new();
         };
@@ -325,6 +435,7 @@ pub fn compile_snapshot_to_pdf_document(
             let page_count = inspect_pdf_page_count(pdf_file.path())?;
             Ok(CompiledPdfDocument {
                 pdf_file: Some(pdf_file),
+                pdf_bytes: None,
                 typst_bin: None,
                 workspace_root: None,
                 page_count,
@@ -343,6 +454,7 @@ pub fn compile_snapshot_to_pdf_document(
             )];
             Ok(CompiledPdfDocument {
                 pdf_file: None,
+                pdf_bytes: None,
                 typst_bin: None,
                 workspace_root: None,
                 page_count: 0,
@@ -373,12 +485,28 @@ pub fn compile_bundle_items(
         typst_source.clone(),
     );
     if let Some(ref typst_bin) = config.typst_bin {
+        if let Ok(pdf_bytes) = engine.export(&snapshot, resolver, ExportFormat::Pdf) {
+            let arc_bytes = Arc::new(pdf_bytes);
+            if let Ok(pdf) = hayro::hayro_syntax::Pdf::new(Arc::clone(&arc_bytes)) {
+                let page_count = pdf.pages().len();
+                return Ok(CompiledPdfDocument {
+                    pdf_file: None,
+                    pdf_bytes: Some(arc_bytes),
+                    typst_bin: Some(typst_bin.clone()),
+                    workspace_root: config.workspace_root.clone(),
+                    page_count,
+                    diagnostics: Vec::new(),
+                    typst_source,
+                });
+            }
+        }
         match engine.compile(&snapshot, resolver) {
             Ok(compiled) => {
                 let page_count = compiled.pages().len();
                 let diagnostics = compiled.diagnostics().to_vec();
                 return Ok(CompiledPdfDocument {
                     pdf_file: None,
+                    pdf_bytes: None,
                     typst_bin: Some(typst_bin.clone()),
                     workspace_root: config.workspace_root.clone(),
                     page_count,
@@ -397,6 +525,7 @@ pub fn compile_bundle_items(
                 )];
                 return Ok(CompiledPdfDocument {
                     pdf_file: None,
+                    pdf_bytes: None,
                     typst_bin: Some(typst_bin.clone()),
                     workspace_root: config.workspace_root.clone(),
                     page_count: 0,
@@ -407,6 +536,150 @@ pub fn compile_bundle_items(
         }
     }
     compile_snapshot_to_pdf_document(engine, &snapshot, resolver)
+}
+
+fn render_pdf_bytes_page_png(
+    pdf_bytes: &Arc<Vec<u8>>,
+    page_index: usize,
+    dpi: u16,
+) -> Option<Vec<u8>> {
+    let pdf = hayro::hayro_syntax::Pdf::new(Arc::clone(pdf_bytes)).ok()?;
+    let page = pdf.pages().get(page_index)?;
+    let scale = f32::from(dpi.clamp(24, 300)) / 72.0;
+    let cache = hayro::RenderCache::new();
+    let pixmap = hayro::render(
+        page,
+        &cache,
+        &hayro::hayro_interpret::InterpreterSettings::default(),
+        &hayro::RenderSettings::default(),
+        &hayro::PixmapSettings {
+            x_scale: scale,
+            y_scale: scale,
+            bg_color: hayro::vello_cpu::color::palette::css::WHITE,
+        },
+    );
+    let w = u32::from(pixmap.width());
+    let h = u32::from(pixmap.height());
+    if w == 0 || h == 0 {
+        return None;
+    }
+    let mut png_buf = Vec::new();
+    let mut encoder = png::Encoder::new(&mut png_buf, w, h);
+    encoder.set_color(png::ColorType::Rgba);
+    encoder.set_depth(png::BitDepth::Eight);
+    encoder.set_compression(png::Compression::Fast);
+    let mut writer = encoder.write_header().ok()?;
+    writer.write_image_data(pixmap.data_as_u8_slice()).ok()?;
+    writer.finish().ok()?;
+    Some(png_buf)
+}
+
+fn decode_pdf_string(raw: &[u8]) -> String {
+    if let Some(rest) = raw.strip_prefix(&[0xFE, 0xFF]) {
+        let u16s: Vec<u16> = rest
+            .chunks_exact(2)
+            .map(|c| u16::from_be_bytes([c[0], c[1]]))
+            .collect();
+        String::from_utf16_lossy(&u16s)
+    } else {
+        String::from_utf8_lossy(raw).into_owned()
+    }
+}
+
+fn resolve_outline_dest_page(
+    item: &hayro::hayro_syntax::object::Dict<'_>,
+    page_map: &std::collections::HashMap<hayro::hayro_syntax::object::ObjectIdentifier, usize>,
+) -> Option<usize> {
+    use hayro::hayro_syntax::object::{Array, Dict, MaybeRef};
+    let arr = item.get::<Array<'_>>(b"Dest").or_else(|| {
+        let action = item.get::<Dict<'_>>(b"A")?;
+        action.get::<Array<'_>>(b"D")
+    })?;
+    let first_ref = arr.raw_iter().next().and_then(|obj| match obj {
+        MaybeRef::Ref(r) => Some(r.into()),
+        MaybeRef::NotRef(_) => None,
+    })?;
+    page_map.get(&first_ref).copied()
+}
+
+fn walk_pdf_outline(
+    mut current_ref: Option<hayro::hayro_syntax::object::ObjRef>,
+    level: usize,
+    xref: &hayro::hayro_syntax::xref::XRef,
+    page_map: &std::collections::HashMap<hayro::hayro_syntax::object::ObjectIdentifier, usize>,
+    visited: &mut std::collections::HashSet<hayro::hayro_syntax::object::ObjectIdentifier>,
+    out: &mut Vec<PdfOutlineItem>,
+) {
+    use hayro::hayro_syntax::object::{Dict, ObjectIdentifier, String as PdfString};
+    if level > 6 {
+        return;
+    }
+    while let Some(obj_ref) = current_ref {
+        let id: ObjectIdentifier = obj_ref.into();
+        if !visited.insert(id) {
+            break;
+        }
+        let Some(dict) = xref.get::<Dict<'_>>(id) else {
+            break;
+        };
+        let title = dict
+            .get::<PdfString<'_>>(b"Title")
+            .map(|s| decode_pdf_string(s.as_bytes()).trim().to_owned())
+            .unwrap_or_default();
+        if !title.is_empty()
+            && let Some(page_1) = resolve_outline_dest_page(&dict, page_map)
+        {
+            out.push(PdfOutlineItem {
+                title,
+                page_1,
+                level,
+            });
+        }
+        walk_pdf_outline(
+            dict.get_ref(b"First"),
+            level + 1,
+            xref,
+            page_map,
+            visited,
+            out,
+        );
+        current_ref = dict.get_ref(b"Next");
+    }
+}
+
+fn extract_pdf_bytes_outline(pdf_bytes: &Arc<Vec<u8>>) -> Vec<PdfOutlineItem> {
+    use hayro::hayro_syntax::object::{Dict, ObjectIdentifier};
+    use std::collections::{HashMap, HashSet};
+
+    let Ok(pdf) = hayro::hayro_syntax::Pdf::new(Arc::clone(pdf_bytes)) else {
+        return Vec::new();
+    };
+    let xref = pdf.xref();
+    let mut page_map: HashMap<ObjectIdentifier, usize> = HashMap::new();
+    for (idx, page) in pdf.pages().iter().enumerate() {
+        if let Some(id) = page.raw().obj_id() {
+            page_map.insert(id, idx + 1);
+        }
+    }
+
+    let Some(catalog) = xref.get::<Dict<'_>>(xref.root_id()) else {
+        return Vec::new();
+    };
+    let Some(outlines_root) = catalog.get::<Dict<'_>>(b"Outlines") else {
+        return Vec::new();
+    };
+
+    let mut items = Vec::new();
+    let mut visited = HashSet::new();
+    walk_pdf_outline(
+        outlines_root.get_ref(b"First"),
+        1,
+        xref,
+        &page_map,
+        &mut visited,
+        &mut items,
+    );
+    items
 }
 
 fn render_typst_page_png(

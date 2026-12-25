@@ -453,6 +453,9 @@ pub struct AgentConfig {
     /// Optional font size override for the Agent Panel (`None` = inherits UI font size).
     #[serde(default)]
     pub ui_font_size_px: Option<u16>,
+    /// Whether the built-in Folio App MCP server is exposed to agents for UI/app control.
+    #[serde(default = "default_true")]
+    pub app_control_enabled: bool,
 }
 
 /// External MCP server entry passed to ACP `mcpServers`.
@@ -489,6 +492,7 @@ impl Default for AgentConfig {
             dock_side: DockSide::Right,
             ui_font_family: None,
             ui_font_size_px: None,
+            app_control_enabled: true,
         }
     }
 }

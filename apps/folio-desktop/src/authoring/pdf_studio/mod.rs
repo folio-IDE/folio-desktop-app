@@ -2,7 +2,7 @@
 
 mod design_tab;
 mod layout_section;
-mod model;
+pub(crate) mod model;
 mod sheets_panel;
 mod view;
 

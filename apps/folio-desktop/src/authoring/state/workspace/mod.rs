@@ -40,7 +40,9 @@ impl FolioShell {
         cx: &mut Context<Self>,
     ) {
         self.app_menu_open = false;
-        self.new_project_open = true;
+        self.editor_workspace_mode = false;
+        self.settings_open = false;
+        self.home_section = crate::shell::HomeSection::NewProject;
         self.new_project_error = None;
         folio_extensions::infrastructure::engine_registry::invalidate_system_engine_cache();
         self.sync_active_engine_paths();
@@ -52,7 +54,7 @@ impl FolioShell {
     }
 
     pub(crate) fn close_new_project_modal(&mut self, _: &ClickEvent, _: &mut Window, cx: &mut Context<Self>) {
-        self.new_project_open = false;
+        self.home_section = crate::shell::HomeSection::Projects;
         self.new_project_error = None;
         cx.notify();
     }
@@ -64,7 +66,7 @@ impl FolioShell {
         cx: &mut Context<Self>,
     ) {
         if event.keystroke.key == "escape" {
-            self.new_project_open = false;
+            self.home_section = crate::shell::HomeSection::Projects;
             self.new_project_error = None;
             cx.notify();
         }
@@ -144,7 +146,7 @@ impl FolioShell {
         };
         match result {
             Ok(result) => {
-                self.new_project_open = false;
+                self.home_section = crate::shell::HomeSection::Compose;
                 self.new_project_error = None;
                 self.new_project_name_input.update(cx, |state, cx| {
                     state.set_value("", window, cx);
@@ -208,6 +210,8 @@ impl FolioShell {
                     crate::open_folio_window(Some(root), cx);
                 } else {
                     shell.load_workspace(&root, window, cx);
+                    shell.editor_workspace_mode = true;
+                    cx.notify();
                 }
             });
         })
@@ -230,6 +234,7 @@ impl FolioShell {
         cx.notify();
     }
 
+    #[expect(clippy::too_many_lines)]
     pub(crate) fn load_workspace(&mut self, root: &Path, window: &mut Window, cx: &mut Context<Self>) {
         let Ok(workspace) = Workspace::open(root) else {
             return;
@@ -311,6 +316,23 @@ impl FolioShell {
         self.config.general.record_recent_workspace(workspace.root());
         let _ = self.config.save_global();
         self.agent_panel.attached_files.clear();
+        self.assets_catalog_items.clear();
+        self.assets_catalog_open = false;
+        self.doc_viewer_open = false;
+        self.diagrams_studio_open = false;
+        self.project_settings_open = false;
+        self.project_files_items.clear();
+        self.project_files_dirty = false;
+        self.project_files_highlight = None;
+        self.project_files_pending_note = None;
+        self.pdf_studio.open = false;
+        self.diagrams_preview_path = None;
+        self.diagrams_preview_dims = None;
+        self.diagrams_preview_bytes = None;
+        self.diagrams_saved_preview_path = None;
+        self.diagrams_saved_preview_dims = None;
+        self.diagrams_error = None;
+        self.diagrams_status_note = None;
         self.workspace = Some(workspace);
         self.sync_active_engine_paths();
         if let Some(ws) = &self.workspace {
@@ -330,6 +352,7 @@ impl FolioShell {
             self.expand_ancestors_of(&rel_path);
             self.open_document_path(&rel_path, window, cx);
         }
+        self.notify_duplicate_numbered_files(window, cx);
 
         cx.notify();
     }

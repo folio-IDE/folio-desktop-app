@@ -55,6 +55,7 @@ impl FolioShell {
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.locale = UiLocale::English;
                             this.active_catalog = this.locale.catalog();
+                            folio_settings::set_locale(this.locale.bcp47_code());
                             this.config.general.locale = LocalePreference::En;
                             this.persist_config();
                             cx.notify();
@@ -69,6 +70,7 @@ impl FolioShell {
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.locale = UiLocale::Spanish;
                             this.active_catalog = this.locale.catalog();
+                            folio_settings::set_locale(this.locale.bcp47_code());
                             this.config.general.locale = LocalePreference::Es;
                             this.persist_config();
                             cx.notify();

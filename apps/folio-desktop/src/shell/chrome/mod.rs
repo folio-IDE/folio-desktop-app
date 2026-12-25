@@ -1,5 +1,6 @@
 //! Minimalist, theme-aware desktop App Shell with workspace explorer, editor, and live preview.
 
+mod ide_sidebar;
 mod sidebar;
 mod status_bar;
 
@@ -76,17 +77,17 @@ impl FolioShell {
                 Button::new("shell-toggle-preview")
                     .ghost()
                     .xsmall()
+                    .selected(self.preview_open)
                     .icon(LucideIcon::PanelRight)
                     .tooltip(preview_tooltip)
                     .on_click(cx.listener(Self::toggle_preview)),
             )
             .children(self.workspace.is_some().then(|| {
-                Button::new("shell-open-pdf-studio")
+                Button::new("shell-export-pdf")
                     .outline()
                     .xsmall()
-                    .selected(self.pdf_studio.open)
-                    .icon(LucideIcon::BookOpen)
-                    .label("PDF Studio")
+                    .icon(LucideIcon::Download)
+                    .label(self.t(&LocalizedMessage::new(keys::IDE_ACTION_EXPORT)))
                     .tooltip(self.t(&LocalizedMessage::new(keys::PDF_ACTION_OPEN)))
                     .on_click(cx.listener(|this, ev, window, cx| {
                         if this.pdf_studio.open {
@@ -190,6 +191,7 @@ impl FolioShell {
                                 .label("Chat")
                                 .tooltip("Volver al Chat Agent-First")
                                 .on_click(cx.listener(|this, _, _, cx| {
+                                    this.update_active_project_snapshot();
                                     this.editor_workspace_mode = false;
                                     this.home_section = crate::shell::HomeSection::Compose;
                                     cx.notify();

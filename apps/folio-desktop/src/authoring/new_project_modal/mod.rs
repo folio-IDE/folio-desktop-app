@@ -1,135 +1,149 @@
-//! JetBrains-style "New Project" modal backed by `folio_authoring::workspace::TemplateRegistry`.
-
-mod engine_selector;
-mod tree_preview;
+//! Full-page New Project view inside Home using GPUI Kit components (Typst & Pandoc only).
 
 use std::path::Path;
 use std::rc::Rc;
 
 use folio_authoring::workspace::{
-    DocumentLanguage, ProjectArchitecture, ProjectLayout, StylePreset, TemplateRegistry,
-    generate_preset_project_files, generate_project_files,
+    DocumentLanguage, ProjectArchitecture, ProjectLayout, StylePreset,
 };
-use gpui_kit::prelude::FluentBuilder as _;
-use folio_extensions::infrastructure::engine_registry::EngineInstallProgress;
 use gpui_kit::assets::IconName as LucideIcon;
-use gpui_kit::base::StyledExt as _;
+use gpui_kit::base::{Selectable as _, StyledExt as _};
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{Input, InputState};
+use gpui_kit::component::list::ListItem;
+use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::switch::Switch;
-use gpui_kit::component::tab::{Tab, TabBar};
+use gpui_kit::component::tag::Tag;
+use gpui_kit::component::tree::{TreeItem, TreeState, tree};
 use gpui_kit::component::{ActiveTheme as _, Icon, IconName, Sizable as _};
-use gpui_kit::{
+use gpui_kit::gpui::{
     App, ClickEvent, ElementId, Entity, FontWeight, InteractiveElement as _, IntoElement,
-    KeyDownEvent, ParentElement as _, SharedString, StatefulInteractiveElement as _, Styled as _,
-    Window, div, px,
+    KeyDownEvent, ParentElement as _, SharedString, Styled as _, Window, div, px,
 };
+use gpui_kit::prelude::FluentBuilder as _;
 
-/// Localized strings rendered inside the New Project modal.
+/// Callback invoked when the user switches project architecture (`Typst`, `Dual`, `Hybrid`).
+pub type ProjectArchCb = Box<dyn Fn(ProjectArchitecture, &mut Window, &mut App) + 'static>;
+/// Callback invoked when the user picks a style preset (`StylePreset::id`).
+pub type StylePresetCb = Box<dyn Fn(String, &mut Window, &mut App) + 'static>;
+/// Callback invoked when the user switches document language (`es` / `en`).
+pub type DocumentLangCb = Box<dyn Fn(DocumentLanguage, &mut Window, &mut App) + 'static>;
+/// Callback invoked when the user switches folder layout (`Academic` / `Simple`).
+pub type ProjectLayoutCb = Box<dyn Fn(ProjectLayout, &mut Window, &mut App) + 'static>;
+
+/// Localized labels for the New Project page.
 pub struct NewProjectLabels {
-    /// Modal header title.
+    /// Page title.
     pub title: SharedString,
-    /// Project name field label.
+    /// Page subtitle.
+    pub subtitle: SharedString,
+    /// Project name label.
     pub name_label: SharedString,
-    /// Destination directory field label.
+    /// Parent directory label.
     pub location_label: SharedString,
-    /// Browse button label.
+    /// Browse folder button label.
     pub browse_label: SharedString,
-    /// Tree preview section label.
+    /// Format section label.
+    pub format_label: SharedString,
+    /// Style pack section label.
+    pub style_pack_label: SharedString,
+    /// Language section label.
+    pub language_label: SharedString,
+    /// Structure section label.
+    pub structure_label: SharedString,
+    /// Structure preview section label.
     pub preview_label: SharedString,
-    /// Git init switch label.
+    /// Preview footer hint.
+    pub preview_hint: SharedString,
+    /// Initialize Git repository toggle label.
     pub init_git_label: SharedString,
-    /// Primary create button label.
+    /// Initialize Git repository description.
+    pub git_desc: SharedString,
+    /// Create button label.
     pub create_label: SharedString,
     /// Cancel button label.
     pub cancel_label: SharedString,
+    /// Architecture title: Hybrid (`Pandoc + Typst`).
+    pub arch_hybrid_title: SharedString,
+    /// Architecture description: Hybrid.
+    pub arch_hybrid_desc: SharedString,
+    /// Architecture title: Native Typst.
+    pub arch_native_title: SharedString,
+    /// Architecture description: Native Typst.
+    pub arch_native_desc: SharedString,
+    /// Architecture title: Dual.
+    pub arch_dual_title: SharedString,
+    /// Architecture description: Dual.
+    pub arch_dual_desc: SharedString,
+    /// Layout description: Academic.
+    pub layout_academic_desc: SharedString,
+    /// Layout description: Simple.
+    pub layout_simple_desc: SharedString,
 }
 
-/// Callback taking an engine ID.
-pub type EngineActionCb = Box<dyn Fn(String, &mut Window, &mut App) + 'static>;
-/// Callback taking `(engine_id, version)`.
-pub type EngineVersionCb = Box<dyn Fn(String, String, &mut Window, &mut App) + 'static>;
-
-/// Engine-related callbacks for the JetBrains-style SDK/Engine dropdown in New Project.
-pub struct NewProjectEngineCallbacks {
-    /// Toggles the SDK dropdown for an engine ID.
-    pub toggle_dropdown: EngineActionCb,
-    /// Selects a specific installed version for `(engine_id, version)`.
-    pub select_version: EngineVersionCb,
-    /// Downloads/installs the latest release for `engine_id`.
-    pub install_latest: EngineActionCb,
-    /// Downloads/installs a specific release `(engine_id, version)` from the catalog.
-    pub install_version: EngineVersionCb,
-    /// Opens a file picker to select a custom binary on disk for `engine_id`.
-    pub browse_binary: EngineActionCb,
-    /// Installs `engine_id` via the host OS package manager in the bottom terminal.
-    pub install_system: EngineActionCb,
+/// Localized descriptions for the New Project structure preview tree.
+pub struct NewProjectPreviewLabels {
+    /// `front-matter/` description.
+    pub front_matter: SharedString,
+    /// Cover page file description.
+    pub cover_page: SharedString,
+    /// `content/` (academic) description.
+    pub chapters_per_file: SharedString,
+    /// Intro chapter description.
+    pub intro: SharedString,
+    /// Methods chapter description.
+    pub methods: SharedString,
+    /// `content/` (simple) description.
+    pub markdown_doc: SharedString,
+    /// Main document description.
+    pub main_doc: SharedString,
+    /// `templates/` description.
+    pub centralized_styling: SharedString,
+    /// `style.typ` description.
+    pub typst_styles: SharedString,
+    /// `assets/` description.
+    pub images_diagrams: SharedString,
+    /// `references.bib` description.
+    pub bibliography: SharedString,
+    /// `.folio/config.toml` description.
+    pub project_settings: SharedString,
+    /// `chapters/` (native) description.
+    pub typst_chapters: SharedString,
+    /// `markdown/` (dual) description.
+    pub markdown_content: SharedString,
+    /// `markdown/index.md` description.
+    pub markdown_entry: SharedString,
+    /// `typst/` (dual) description.
+    pub print_edition: SharedString,
+    /// `typst/main.typ` description.
+    pub typst_entry: SharedString,
+    /// `assets/` (dual) description.
+    pub shared_assets: SharedString,
 }
 
-/// Callback type for selecting a project architecture in New Project.
-pub type ProjectArchitectureCb = Box<dyn Fn(ProjectArchitecture, &mut Window, &mut App) + 'static>;
-/// Callback type for selecting a style preset by ID.
-pub type StylePresetCb = Box<dyn Fn(String, &mut Window, &mut App) + 'static>;
-/// Callback type for selecting a document language.
-pub type DocumentLanguageCb = Box<dyn Fn(DocumentLanguage, &mut Window, &mut App) + 'static>;
-/// Callback type for selecting a project folder layout.
-pub type ProjectLayoutCb = Box<dyn Fn(ProjectLayout, &mut Window, &mut App) + 'static>;
-
-/// Event callbacks wired from `FolioShell` into the modal.
-pub struct NewProjectActions<S, B, Cr, Cl, K, G> {
-    /// Invoked when the user picks a template item by ID.
-    pub select_template: S,
-    /// Invoked when the user switches project architecture (`Native`, `Dual`, `Hybrid`).
-    pub select_architecture: ProjectArchitectureCb,
-    /// Invoked when the user picks a style preset (`APA 7`, `IEEE`, `Clean Report`, `Minimal`).
+/// Callbacks wired from `FolioShell` into the New Project page.
+pub struct NewProjectActions<B, Cr, Cl, K, G> {
+    /// Selects project architecture (`Typst`, `Pandoc + Typst`, `Dual`).
+    pub select_architecture: ProjectArchCb,
+    /// Selects a style preset (`StylePreset::id`).
     pub select_preset: StylePresetCb,
-    /// Invoked when the user picks a primary document language (`es`, `en`).
-    pub select_language: DocumentLanguageCb,
-    /// Invoked when the user picks a project layout (`Academic`, `Simple`).
+    /// Selects document language (`es` / `en`).
+    pub select_language: DocumentLangCb,
+    /// Selects folder layout (`Academic` / `Simple`).
     pub select_layout: ProjectLayoutCb,
-    /// Invoked when the user clicks Browse to pick a destination folder.
-    pub browse_location: B,
-    /// Invoked when the user clicks Create Project.
+    /// Opens native directory chooser for parent location.
+    pub browse: B,
+    /// Creates the project and switches to Chat.
     pub create: Cr,
-    /// Invoked when the user closes/cancels the modal.
+    /// Cancels and returns to Projects.
     pub close: Cl,
-    /// Invoked on keyboard events (e.g. `Escape`).
-    pub on_key_down: K,
-    /// Invoked when toggling the `git init` switch.
+    /// Handles Escape / Enter key presses.
+    pub key_down: K,
+    /// Toggles `git init` after scaffolding.
     pub toggle_git: G,
-    /// Engine/SDK dropdown callbacks.
-    pub engine: NewProjectEngineCallbacks,
 }
 
-/// Status of a single external engine required by the selected template.
-pub struct RequiredEngineStatus<'a> {
-    /// Engine identifier (`"typst"`, `"tectonic"`, `"pandoc"`).
-    pub engine_id: &'a str,
-    /// Active resolved version/origin label, or `None` if no toolchain is available.
-    pub active_version: Option<String>,
-    /// All Folio-managed versions installed locally for this engine.
-    pub installed_versions: Vec<String>,
-    /// Downloadable catalog versions available for this engine.
-    pub available_versions: Vec<String>,
-    /// Whether this engine's SDK dropdown is currently open.
-    pub dropdown_open: bool,
-    /// Whether this engine is currently installing.
-    pub installing: bool,
-    /// Streaming download/extraction progress when installing.
-    pub install_progress: Option<EngineInstallProgress>,
-}
-
-/// Additional engine option from the engine catalog without a dedicated built-in template.
-pub struct EngineProjectChoice {
-    /// Stable engine ID.
-    pub id: String,
-    /// Display name.
-    pub title: String,
-    /// Short subtitle.
-    pub subtitle: String,
-}
-
-/// Snapshot of modal state needed for rendering.
+/// Snapshot of state needed for rendering the New Project page.
 pub struct NewProjectViewState<'a> {
     /// Project name text input entity.
     pub name_input: &'a Entity<InputState>,
@@ -137,8 +151,6 @@ pub struct NewProjectViewState<'a> {
     pub name_value: &'a str,
     /// Destination parent directory.
     pub parent_dir: &'a Path,
-    /// Active selected template/engine ID.
-    pub selected_template_id: &'a str,
     /// Selected project architecture (`Native`, `Dual`, `Hybrid`).
     pub architecture: ProjectArchitecture,
     /// Available Style Packs discovered from `~/.folio/styles`.
@@ -149,47 +161,182 @@ pub struct NewProjectViewState<'a> {
     pub language: DocumentLanguage,
     /// Selected folder layout (`Academic`, `Simple`).
     pub layout: ProjectLayout,
-    /// Extra catalog/installed engines that have no dedicated built-in template.
-    pub extra_engines: &'a [EngineProjectChoice],
     /// Whether `git init` will run after scaffolding.
     pub init_git: bool,
+    /// GPUI Kit [`TreeState`] for the structure preview.
+    pub preview_tree: &'a Entity<TreeState>,
     /// Optional validation/creation error shown inline.
     pub error: Option<&'a str>,
-    /// External engine toolchains required by the selected template.
-    pub required_engines: &'a [RequiredEngineStatus<'a>],
 }
 
-use tree_preview::{render_template_tree, template_icon};
-
-/// Renders the JetBrains-style New Project dialog with a left generator list and right SDK/engine details.
-#[expect(clippy::too_many_lines)]
-pub fn render_new_project_modal<S, B, Cr, Cl, K, G>(
-    registry: &TemplateRegistry,
+/// Renders the full-page 2-column New Project view inside Home (Typst & Pandoc only).
+pub fn render_new_project_page<B, Cr, Cl, K, G>(
     state: &NewProjectViewState<'_>,
     labels: &NewProjectLabels,
-    actions: NewProjectActions<S, B, Cr, Cl, K, G>,
+    actions: NewProjectActions<B, Cr, Cl, K, G>,
     cx: &App,
 ) -> impl IntoElement
 where
-    S: Fn(String, &mut Window, &mut App) + 'static,
     B: Fn(&ClickEvent, &mut Window, &mut App) + 'static,
     Cr: Fn(&ClickEvent, &mut Window, &mut App) + 'static,
     Cl: Fn(&ClickEvent, &mut Window, &mut App) + 'static,
     K: Fn(&KeyDownEvent, &mut Window, &mut App) + 'static,
     G: Fn(&bool, &mut Window, &mut App) + 'static,
 {
-    let on_select = Rc::new(actions.select_template);
-    let on_select_arch = Rc::new(actions.select_architecture);
-    let on_toggle_dropdown = Rc::new(actions.engine.toggle_dropdown);
-    let on_select_version = Rc::new(actions.engine.select_version);
-    let on_install_engine = Rc::new(actions.engine.install_latest);
-    let on_install_version = Rc::new(actions.engine.install_version);
-    let on_browse_engine = Rc::new(actions.engine.browse_binary);
-    let on_install_system = Rc::new(actions.engine.install_system);
-    let on_close_bg = Rc::new(actions.close);
-    let on_close_x = Rc::clone(&on_close_bg);
-    let on_close_btn = Rc::clone(&on_close_bg);
+    let on_close = Rc::new(actions.close);
+    let left_col = render_left_form(state, labels, actions.browse, actions.select_architecture, actions.select_preset, actions.select_language, actions.select_layout, actions.toggle_git, actions.create, on_close, cx);
+    let right_col = render_structure_preview_column(state, labels, cx);
 
+    div()
+        .id("home-new-project-page")
+        .w_full()
+        .max_w(px(960.0))
+        .h_full()
+        .min_h_0()
+        .overflow_y_scrollbar()
+        .on_key_down(actions.key_down)
+        .h_flex()
+        .items_start()
+        .gap_8()
+        .child(left_col)
+        .child(right_col)
+}
+
+#[expect(clippy::too_many_arguments)]
+fn render_left_form<B, Cr, Cl, G>(
+    state: &NewProjectViewState<'_>,
+    labels: &NewProjectLabels,
+    browse: B,
+    select_architecture: ProjectArchCb,
+    select_preset: StylePresetCb,
+    select_language: DocumentLangCb,
+    select_layout: ProjectLayoutCb,
+    toggle_git: G,
+    create: Cr,
+    on_close: Rc<Cl>,
+    cx: &App,
+) -> impl IntoElement
+where
+    B: Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+    Cr: Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+    Cl: Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+    G: Fn(&bool, &mut Window, &mut App) + 'static,
+{
+    let git_row = div()
+        .w_full()
+        .h_flex()
+        .items_center()
+        .justify_between()
+        .gap_3()
+        .pt_1()
+        .child(
+            div()
+                .v_flex()
+                .child(
+                    div()
+                        .text_xs()
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_color(cx.theme().foreground)
+                        .child(labels.init_git_label.clone()),
+                )
+                .child(
+                    div()
+                        .text_xs()
+                        .text_color(cx.theme().muted_foreground)
+                        .child(labels.git_desc.clone()),
+                ),
+        )
+        .child(
+            Switch::new("new-proj-git-switch")
+                .checked(state.init_git)
+                .on_click(toggle_git),
+        );
+
+    let buttons = div()
+        .w_full()
+        .h_flex()
+        .items_center()
+        .gap_2()
+        .pt_1()
+        .child(
+            Button::new("new-proj-create")
+                .primary()
+                .small()
+                .label(labels.create_label.clone())
+                .on_click(create),
+        )
+        .child(
+            Button::new("new-proj-cancel")
+                .ghost()
+                .small()
+                .label(labels.cancel_label.clone())
+                .on_click(move |ev, win, app| on_close(ev, win, app)),
+        );
+
+    let title_block = render_left_title(&labels.title, &labels.subtitle, cx);
+    let name_loc_section = render_name_and_location_fields(state, labels, browse, cx);
+
+    div()
+        .flex_1()
+        .min_w(px(340.0))
+        .v_flex()
+        .gap_4()
+        .child(title_block)
+        .child(name_loc_section)
+        .child(render_format_section(state, labels, select_architecture, select_preset, cx))
+        .child(render_lang_and_layout(state, labels, select_language, select_layout, cx))
+        .child(git_row)
+        .when_some(state.error, |el, err| {
+            el.child(
+                div()
+                    .w_full()
+                    .p_2()
+                    .rounded(cx.theme().radius)
+                    .border_1()
+                    .border_color(cx.theme().danger)
+                    .text_xs()
+                    .text_color(cx.theme().danger)
+                    .child(err.to_owned()),
+            )
+        })
+        .child(buttons)
+}
+
+fn render_left_title(title: &SharedString, subtitle: &SharedString, cx: &App) -> impl IntoElement {
+    div()
+        .v_flex()
+        .gap_1()
+        .child(
+            div()
+                .h_flex()
+                .items_center()
+                .gap_2()
+                .child(
+                    div()
+                        .text_2xl()
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(cx.theme().foreground)
+                        .child(title.clone()),
+                )
+                .child(Tag::secondary().xsmall().child("Typst · Pandoc")),
+        )
+        .child(
+            div()
+                .text_xs()
+                .text_color(cx.theme().muted_foreground)
+                .child(subtitle.clone()),
+        )
+}
+
+fn render_name_and_location_fields<B>(
+    state: &NewProjectViewState<'_>,
+    labels: &NewProjectLabels,
+    browse: B,
+    cx: &App,
+) -> impl IntoElement
+where
+    B: Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+{
     let full_preview_path = if state.name_value.trim().is_empty() {
         state.parent_dir.display().to_string()
     } else {
@@ -199,207 +346,13 @@ where
             .display()
             .to_string()
     };
-
-    let selected_engine_name = registry
-        .find(state.selected_template_id)
-        .map(|t| t.title().to_owned())
-        .or_else(|| {
-            state
-                .extra_engines
-                .iter()
-                .find(|e| e.id == state.selected_template_id)
-                .map(|e| e.title.clone())
-        })
-        .unwrap_or_else(|| state.selected_template_id.to_owned());
-    let supports_architecture = false;
-    let effective_arch = if supports_architecture {
-        state.architecture
-    } else {
-        ProjectArchitecture::Native
-    };
-    let active_preset = state
-        .style_packs
-        .iter()
-        .find(|p| p.id == state.selected_preset_id)
-        .or_else(|| state.style_packs.first())
-        .cloned()
-        .unwrap_or_else(|| StylePreset {
-            id: "default".to_owned(),
-            label: "Default".to_owned(),
-            style_typ_source: None,
-            paper: "a4".to_owned(),
-            margin: "normal".to_owned(),
-        });
-    let is_typst_pandoc = state.selected_template_id == "hybrid";
-    let (selected_files, _) = if is_typst_pandoc {
-        let preview_name = if state.name_value.trim().is_empty() {
-            "my-report"
-        } else {
-            state.name_value.trim()
-        };
-        generate_preset_project_files(preview_name, &active_preset, state.language, state.layout)
-    } else {
-        generate_project_files(
-            state.selected_template_id,
-            &selected_engine_name,
-            effective_arch,
-            state.name_value.trim(),
-            registry,
-        )
-    };
-
-    let templates = registry.all();
-    let mut left_list = div()
-        .w(px(195.0))
-        .flex_shrink_0()
+    div()
+        .w_full()
         .v_flex()
-        .gap_1()
-        .pr_3()
-        .border_r_1()
-        .border_color(cx.theme().border)
+        .gap_3()
         .child(
             div()
-                .text_xs()
-                .font_weight(FontWeight::MEDIUM)
-                .text_color(cx.theme().muted_foreground)
-                .pb_1()
-                .child("Engine / Format"),
-        );
-
-    for tpl in templates
-        .iter()
-        .filter(|tpl| !matches!(tpl.id(), "dual" | "hybrid"))
-    {
-        let tpl_id = tpl.id().to_owned();
-        let active = tpl.id() == state.selected_template_id;
-        let on_pick = Rc::clone(&on_select);
-        let row = div()
-            .id(ElementId::Name(format!("new-proj-tpl:{tpl_id}").into()))
-            .w_full()
-            .h_flex()
-            .items_center()
-            .gap_2()
-            .px_2p5()
-            .py_2()
-            .rounded(cx.theme().radius)
-            .border_1()
-            .border_color(if active {
-                cx.theme().primary
-            } else {
-                cx.theme().popover
-            })
-            .bg(if active {
-                cx.theme().secondary
-            } else {
-                cx.theme().popover
-            })
-            .cursor_pointer()
-            .hover(|style| style.bg(cx.theme().secondary))
-            .on_click(move |_, window, cx| {
-                on_pick(tpl_id.clone(), window, cx);
-            })
-            .child(
-                Icon::new(template_icon(tpl.id()))
-                    .xsmall()
-                    .text_color(if active {
-                        cx.theme().primary
-                    } else {
-                        cx.theme().muted_foreground
-                    }),
-            )
-            .child(
-                div()
-                    .v_flex()
-                    .min_w_0()
-                    .flex_1()
-                    .child(
-                        div()
-                            .text_xs()
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(cx.theme().foreground)
-                            .truncate()
-                            .child(SharedString::from(tpl.title())),
-                    )
-                    .child(
-                        div()
-                            .text_xs()
-                            .text_color(cx.theme().muted_foreground)
-                            .truncate()
-                            .child(SharedString::from(tpl.subtitle())),
-                    ),
-            );
-        left_list = left_list.child(row);
-    }
-
-    for extra in state.extra_engines {
-        let eng_id = extra.id.clone();
-        let active = extra.id == state.selected_template_id;
-        let on_pick = Rc::clone(&on_select);
-        let row = div()
-            .id(ElementId::Name(format!("new-proj-tpl:{eng_id}").into()))
-            .w_full()
-            .h_flex()
-            .items_center()
-            .gap_2()
-            .px_2p5()
-            .py_2()
-            .rounded(cx.theme().radius)
-            .border_1()
-            .border_color(if active {
-                cx.theme().primary
-            } else {
-                cx.theme().popover
-            })
-            .bg(if active {
-                cx.theme().secondary
-            } else {
-                cx.theme().popover
-            })
-            .cursor_pointer()
-            .hover(|style| style.bg(cx.theme().secondary))
-            .on_click(move |_, window, cx| {
-                on_pick(eng_id.clone(), window, cx);
-            })
-            .child(
-                Icon::new(LucideIcon::Cpu)
-                    .xsmall()
-                    .text_color(if active {
-                        cx.theme().primary
-                    } else {
-                        cx.theme().muted_foreground
-                    }),
-            )
-            .child(
-                div()
-                    .v_flex()
-                    .min_w_0()
-                    .flex_1()
-                    .child(
-                        div()
-                            .text_xs()
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(cx.theme().foreground)
-                            .truncate()
-                            .child(SharedString::from(extra.title.clone())),
-                    )
-                    .child(
-                        div()
-                            .text_xs()
-                            .text_color(cx.theme().muted_foreground)
-                            .truncate()
-                            .child(SharedString::from(extra.subtitle.clone())),
-                    ),
-            );
-        left_list = left_list.child(row);
-    }
-
-    let right_pane = div()
-        .flex_1()
-        .min_w_0()
-        .v_flex()
-        .gap_2p5()
-        .child(
-            div()
+                .w_full()
                 .v_flex()
                 .gap_1()
                 .child(
@@ -413,6 +366,7 @@ where
         )
         .child(
             div()
+                .w_full()
                 .v_flex()
                 .gap_1()
                 .child(
@@ -437,159 +391,89 @@ where
                                 .rounded(cx.theme().radius)
                                 .border_1()
                                 .border_color(cx.theme().border)
-                                .bg(cx.theme().background)
-                                .text_xs()
-                                .text_color(cx.theme().foreground)
-                                .truncate()
-                                .child(SharedString::from(full_preview_path)),
+                                .bg(cx.theme().secondary.opacity(0.4))
+                                .h_flex()
+                                .items_center()
+                                .gap_2()
+                                .child(Icon::new(IconName::FolderOpen).xsmall())
+                                .child(
+                                    div()
+                                        .flex_1()
+                                        .min_w_0()
+                                        .truncate()
+                                        .text_xs()
+                                        .text_color(cx.theme().foreground)
+                                        .child(full_preview_path),
+                                ),
                         )
                         .child(
-                            Button::new("new-project-browse")
+                            Button::new("new-proj-browse")
                                 .outline()
                                 .small()
                                 .label(labels.browse_label.clone())
-                                .on_click(actions.browse_location),
+                                .on_click(browse),
                         ),
                 ),
         )
-        .children(engine_selector::render_required_engines_section(
-            state.required_engines,
-            &on_toggle_dropdown,
-            &on_select_version,
-            &on_install_engine,
-            &on_install_version,
-            &on_browse_engine,
-            &on_install_system,
+}
+
+fn render_format_section(
+    state: &NewProjectViewState<'_>,
+    labels: &NewProjectLabels,
+    select_architecture: ProjectArchCb,
+    select_preset: StylePresetCb,
+    cx: &App,
+) -> impl IntoElement {
+    let arch_choices: [(ProjectArchitecture, SharedString, SharedString); 3] = [
+        (
+            ProjectArchitecture::Hybrid,
+            labels.arch_hybrid_title.clone(),
+            labels.arch_hybrid_desc.clone(),
+        ),
+        (
+            ProjectArchitecture::Native,
+            labels.arch_native_title.clone(),
+            labels.arch_native_desc.clone(),
+        ),
+        (
+            ProjectArchitecture::Dual,
+            labels.arch_dual_title.clone(),
+            labels.arch_dual_desc.clone(),
+        ),
+    ];
+    let on_arch = Rc::new(select_architecture);
+    let mut arch_list = div().w_full().v_flex().gap_1p5();
+    for (ix, (arch_val, title, desc)) in arch_choices.into_iter().enumerate() {
+        let selected = state.architecture == arch_val;
+        arch_list = arch_list.child(render_arch_radio_row(
+            ix,
+            arch_val,
+            title,
+            desc,
+            selected,
+            Rc::clone(&on_arch),
             cx,
-        ))
-        .when(is_typst_pandoc, |el| {
-            let selected_pack_idx = state
-                .style_packs
-                .iter()
-                .position(|p| p.id == active_preset.id)
-                .unwrap_or(0);
-            let pack_ids: Vec<String> = state.style_packs.iter().map(|p| p.id.clone()).collect();
-            let cb_preset = Rc::new(actions.select_preset);
-            let mut preset_tabs = TabBar::new("new-proj-preset-tabs")
-                .pill()
-                .selected_index(selected_pack_idx)
-                .on_click(move |idx: &usize, win, app| {
-                    if let Some(id) = pack_ids.get(*idx) {
-                        cb_preset(id.clone(), win, app);
-                    }
-                });
-            for preset in state.style_packs {
-                preset_tabs = preset_tabs.child(Tab::new().label(preset.label.clone()));
-            }
+        ));
+    }
 
-            let lang_idx = DocumentLanguage::ALL
-                .iter()
-                .position(|l| *l == state.language)
-                .unwrap_or(0);
-            let cb_lang = Rc::new(actions.select_language);
-            let mut lang_tabs = TabBar::new("new-proj-lang-tabs")
-                .pill()
-                .selected_index(lang_idx)
-                .on_click(move |idx: &usize, win, app| {
-                    if let Some(&lang) = DocumentLanguage::ALL.get(*idx) {
-                        cb_lang(lang, win, app);
-                    }
-                });
-            for lang in DocumentLanguage::ALL {
-                lang_tabs = lang_tabs.child(Tab::new().label(lang.label()));
-            }
+    let preset_pills = render_preset_pills(state.style_packs, state.selected_preset_id, select_preset);
 
-            let layout_idx = ProjectLayout::ALL
-                .iter()
-                .position(|l| *l == state.layout)
-                .unwrap_or(0);
-            let cb_layout = Rc::new(actions.select_layout);
-            let mut layout_tabs = TabBar::new("new-proj-layout-tabs")
-                .pill()
-                .selected_index(layout_idx)
-                .on_click(move |idx: &usize, win, app| {
-                    if let Some(&layout) = ProjectLayout::ALL.get(*idx) {
-                        cb_layout(layout, win, app);
-                    }
-                });
-            for layout in ProjectLayout::ALL {
-                layout_tabs = layout_tabs.child(Tab::new().label(layout.label()));
-            }
-
+    div()
+        .w_full()
+        .v_flex()
+        .gap_2()
+        .child(
+            div()
+                .text_xs()
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(cx.theme().muted_foreground)
+                .child(labels.format_label.clone()),
+        )
+        .child(arch_list)
+        .when(!state.style_packs.is_empty(), |el| {
             el.child(
                 div()
-                    .v_flex()
-                    .gap_2()
-                    .child(
-                        div()
-                            .v_flex()
-                            .gap_1()
-                            .child(
-                                div()
-                                    .text_xs()
-                                    .font_weight(FontWeight::MEDIUM)
-                                    .text_color(cx.theme().muted_foreground)
-                                    .child("Style Preset"),
-                            )
-                            .child(preset_tabs),
-                    )
-                    .child(
-                        div()
-                            .h_flex()
-                            .items_center()
-                            .gap_3()
-                            .child(
-                                div()
-                                    .v_flex()
-                                    .gap_1()
-                                    .child(
-                                        div()
-                                            .text_xs()
-                                            .font_weight(FontWeight::MEDIUM)
-                                            .text_color(cx.theme().muted_foreground)
-                                            .child("Language"),
-                                    )
-                                    .child(lang_tabs),
-                            )
-                            .child(
-                                div()
-                                    .v_flex()
-                                    .gap_1()
-                                    .child(
-                                        div()
-                                            .text_xs()
-                                            .font_weight(FontWeight::MEDIUM)
-                                            .text_color(cx.theme().muted_foreground)
-                                            .child("Structure"),
-                                    )
-                                    .child(layout_tabs),
-                            ),
-                    ),
-            )
-        })
-        .when(supports_architecture, |el| {
-            let selected_arch_idx = match state.architecture {
-                ProjectArchitecture::Native => 0,
-                ProjectArchitecture::Dual => 1,
-                ProjectArchitecture::Hybrid => 2,
-            };
-            let cb = Rc::clone(&on_select_arch);
-            let arch_tabs = TabBar::new("new-proj-arch-tabs")
-                .pill()
-                .selected_index(selected_arch_idx)
-                .on_click(move |idx: &usize, win, app| {
-                    let arch = match *idx {
-                        0 => ProjectArchitecture::Native,
-                        1 => ProjectArchitecture::Dual,
-                        _ => ProjectArchitecture::Hybrid,
-                    };
-                    cb(arch, win, app);
-                })
-                .child(Tab::new().label("Native"))
-                .child(Tab::new().label("Dual (MD + Engine)"))
-                .child(Tab::new().label("Hybrid"));
-            el.child(
-                div()
+                    .pt_1()
                     .v_flex()
                     .gap_1()
                     .child(
@@ -597,11 +481,150 @@ where
                             .text_xs()
                             .font_weight(FontWeight::MEDIUM)
                             .text_color(cx.theme().muted_foreground)
-                            .child("Architecture"),
+                            .child(labels.style_pack_label.clone()),
                     )
-                    .child(arch_tabs),
+                    .child(preset_pills),
             )
         })
+}
+
+fn render_arch_radio_row(
+    ix: usize,
+    arch_val: ProjectArchitecture,
+    title: SharedString,
+    desc: SharedString,
+    selected: bool,
+    cb: Rc<ProjectArchCb>,
+    cx: &App,
+) -> impl IntoElement {
+    ListItem::new(("new-proj-arch", ix))
+        .px_3()
+        .py_2()
+        .rounded(cx.theme().radius)
+        .border_1()
+        .border_color(if selected {
+            cx.theme().primary
+        } else {
+            cx.theme().border
+        })
+        .selected(selected)
+        .on_click(move |_, win, app| cb(arch_val, win, app))
+        .child(
+            div()
+                .w_full()
+                .h_flex()
+                .items_center()
+                .gap_2p5()
+                .child(
+                    div()
+                        .size(px(14.0))
+                        .rounded_full()
+                        .border_1()
+                        .border_color(if selected {
+                            cx.theme().primary
+                        } else {
+                            cx.theme().muted_foreground
+                        })
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .when(selected, |el| {
+                            el.child(div().size(px(8.0)).rounded_full().bg(cx.theme().primary))
+                        }),
+                )
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .v_flex()
+                        .child(
+                            div()
+                                .text_xs()
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(cx.theme().foreground)
+                                .child(title),
+                        )
+                        .child(
+                            div()
+                                .text_xs()
+                                .text_color(cx.theme().muted_foreground)
+                                .truncate()
+                                .child(desc),
+                        ),
+                ),
+        )
+}
+
+fn render_preset_pills(
+    style_packs: &[StylePreset],
+    selected_preset_id: &str,
+    select_preset: StylePresetCb,
+) -> impl IntoElement {
+    let on_preset = Rc::new(select_preset);
+    let mut preset_pills = div().w_full().h_flex().flex_wrap().gap_1p5();
+    for (ix, preset) in style_packs.iter().enumerate() {
+        let selected = selected_preset_id == preset.id;
+        let cb = Rc::clone(&on_preset);
+        let pid = preset.id.clone();
+        preset_pills = preset_pills.child(
+            Button::new(ElementId::Name(format!("new-proj-preset-{ix}").into()))
+                .xsmall()
+                .outline()
+                .selected(selected)
+                .label(preset.label.clone())
+                .on_click(move |_, win, app| cb(pid.clone(), win, app)),
+        );
+    }
+    preset_pills
+}
+
+fn render_lang_and_layout(
+    state: &NewProjectViewState<'_>,
+    labels: &NewProjectLabels,
+    select_language: DocumentLangCb,
+    select_layout: ProjectLayoutCb,
+    cx: &App,
+) -> impl IntoElement {
+    let on_lang = Rc::new(select_language);
+    let on_layout = Rc::new(select_layout);
+
+    let mut lang_pills = div().h_flex().gap_1();
+    for (ix, lang) in DocumentLanguage::ALL.iter().enumerate() {
+        let selected = state.language == *lang;
+        let cb = Rc::clone(&on_lang);
+        let l = *lang;
+        lang_pills = lang_pills.child(
+            Button::new(("new-proj-lang", ix))
+                .xsmall()
+                .outline()
+                .selected(selected)
+                .label(lang.label())
+                .on_click(move |_, win, app| cb(l, win, app)),
+        );
+    }
+
+    let mut layout_cards = div().w_full().h_flex().gap_2();
+    for (ix, layout) in ProjectLayout::ALL.iter().enumerate() {
+        let selected = state.layout == *layout;
+        let lay = *layout;
+        let desc = match lay {
+            ProjectLayout::Academic => labels.layout_academic_desc.clone(),
+            ProjectLayout::Simple => labels.layout_simple_desc.clone(),
+        };
+        layout_cards = layout_cards.child(render_layout_card(
+            ix,
+            lay,
+            desc,
+            selected,
+            Rc::clone(&on_layout),
+            cx,
+        ));
+    }
+
+    div()
+        .w_full()
+        .v_flex()
+        .gap_3()
         .child(
             div()
                 .v_flex()
@@ -611,116 +634,302 @@ where
                         .text_xs()
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(cx.theme().muted_foreground)
-                        .child(labels.preview_label.clone()),
+                        .child(labels.language_label.clone()),
                 )
-                .child(render_template_tree(&selected_files, cx)),
+                .child(lang_pills),
         )
         .child(
             div()
                 .w_full()
-                .h_flex()
-                .items_center()
-                .justify_between()
+                .v_flex()
+                .gap_1p5()
                 .child(
                     div()
-                        .text_sm()
-                        .text_color(cx.theme().foreground)
-                        .child(labels.init_git_label.clone()),
+                        .text_xs()
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_color(cx.theme().muted_foreground)
+                        .child(labels.structure_label.clone()),
                 )
-                .child(
-                    Switch::new("new-project-init-git")
-                        .checked(state.init_git)
-                        .on_click(actions.toggle_git),
-                ),
+                .child(layout_cards),
         )
-        .children(state.error.map(|msg| {
-            div()
-                .text_xs()
-                .text_color(cx.theme().danger)
-                .child(SharedString::from(msg.to_owned()))
-        }));
+}
+
+fn render_layout_card(
+    ix: usize,
+    lay: ProjectLayout,
+    desc: SharedString,
+    selected: bool,
+    cb: Rc<ProjectLayoutCb>,
+    cx: &App,
+) -> impl IntoElement {
+    div().flex_1().min_w_0().child(
+        ListItem::new(("new-proj-layout", ix))
+            .px_2p5()
+            .py_1p5()
+            .rounded(cx.theme().radius)
+            .border_1()
+            .border_color(if selected {
+                cx.theme().primary
+            } else {
+                cx.theme().border
+            })
+            .selected(selected)
+            .on_click(move |_, win, app| cb(lay, win, app))
+            .child(
+                div()
+                    .w_full()
+                    .v_flex()
+                    .child(
+                        div()
+                            .h_flex()
+                            .items_center()
+                            .justify_between()
+                            .child(
+                                div()
+                                    .text_xs()
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .child(lay.label()),
+                            )
+                            .when(selected, |el| {
+                                el.child(
+                                    Icon::new(IconName::Check)
+                                        .xsmall()
+                                        .text_color(cx.theme().primary),
+                                )
+                            }),
+                    )
+                    .child(
+                        div()
+                            .text_xs()
+                            .text_color(cx.theme().muted_foreground)
+                            .truncate()
+                            .child(desc),
+                    ),
+            ),
+    )
+}
+
+/// Builds `gpui_kit` [`TreeItem`]s for the New Project structure preview.
+#[must_use]
+pub fn build_new_project_preview_items(
+    arch: ProjectArchitecture,
+    layout: ProjectLayout,
+    labels: &NewProjectPreviewLabels,
+) -> Vec<TreeItem> {
+    match arch {
+        ProjectArchitecture::Hybrid => build_hybrid_preview_items(layout, labels),
+        ProjectArchitecture::Native => build_native_preview_items(layout, labels),
+        ProjectArchitecture::Dual => build_dual_preview_items(labels),
+    }
+}
+
+fn tree_dir(id: &str, label: &str, children: Vec<TreeItem>) -> TreeItem {
+    TreeItem::new(id.to_owned(), label.to_owned())
+        .folder(true)
+        .expanded(true)
+        .children(children)
+}
+
+fn tree_file(id: &str, label: &str) -> TreeItem {
+    TreeItem::new(id.to_owned(), label.to_owned())
+}
+
+fn build_hybrid_preview_items(layout: ProjectLayout, l: &NewProjectPreviewLabels) -> Vec<TreeItem> {
+    let mut items = Vec::new();
+    if layout == ProjectLayout::Academic {
+        items.push(tree_dir(
+            &format!("front-matter/|{}", l.front_matter),
+            "front-matter/",
+            vec![tree_file(&format!("index.md|{}", l.cover_page), "index.md")],
+        ));
+        items.push(tree_dir(
+            &format!("content/|{}", l.chapters_per_file),
+            "content/",
+            vec![
+                tree_file(&format!("01-intro.md|{}", l.intro), "01-intro.md"),
+                tree_file(&format!("02-methods.md|{}", l.methods), "02-methods.md"),
+            ],
+        ));
+    } else {
+        items.push(tree_dir(
+            &format!("content/|{}", l.markdown_doc),
+            "content/",
+            vec![tree_file(&format!("index.md|{}", l.main_doc), "index.md")],
+        ));
+    }
+    items.push(tree_dir(
+        &format!("templates/|{}", l.centralized_styling),
+        "templates/",
+        vec![tree_file(&format!("style.typ|{}", l.typst_styles), "style.typ")],
+    ));
+    items.push(tree_dir(
+        &format!("assets/|{}", l.images_diagrams),
+        "assets/",
+        vec![
+            tree_dir("assets/images/", "images/", vec![]),
+            tree_dir("assets/diagrams/", "diagrams/", vec![]),
+        ],
+    ));
+    if layout == ProjectLayout::Academic {
+        items.push(tree_file(&format!("references.bib|{}", l.bibliography), "references.bib"));
+    }
+    items.push(tree_file(&format!(".folio/config.toml|{}", l.project_settings), ".folio/config.toml"));
+    items
+}
+
+fn build_native_preview_items(layout: ProjectLayout, l: &NewProjectPreviewLabels) -> Vec<TreeItem> {
+    let mut items = Vec::new();
+    if layout == ProjectLayout::Academic {
+        items.push(tree_dir(
+            &format!("chapters/|{}", l.typst_chapters),
+            "chapters/",
+            vec![
+                tree_file(&format!("01-intro.typ|{}", l.intro), "01-intro.typ"),
+                tree_file(&format!("02-methods.typ|{}", l.methods), "02-methods.typ"),
+            ],
+        ));
+    }
+    items.push(tree_dir(
+        &format!("templates/|{}", l.centralized_styling),
+        "templates/",
+        vec![tree_file(&format!("style.typ|{}", l.typst_styles), "style.typ")],
+    ));
+    items.push(tree_dir(
+        &format!("assets/|{}", l.images_diagrams),
+        "assets/",
+        vec![
+            tree_dir("assets/images/", "images/", vec![]),
+            tree_dir("assets/diagrams/", "diagrams/", vec![]),
+        ],
+    ));
+    if layout == ProjectLayout::Academic {
+        items.push(tree_file(&format!("references.bib|{}", l.bibliography), "references.bib"));
+    }
+    items.push(tree_file(&format!("main.typ|{}", l.main_doc), "main.typ"));
+    items.push(tree_file(&format!(".folio/config.toml|{}", l.project_settings), ".folio/config.toml"));
+    items
+}
+
+fn build_dual_preview_items(l: &NewProjectPreviewLabels) -> Vec<TreeItem> {
+    vec![
+        tree_dir(
+            &format!("markdown/|{}", l.markdown_content),
+            "markdown/",
+            vec![tree_file(&format!("index.md|{}", l.markdown_entry), "index.md")],
+        ),
+        tree_dir(
+            &format!("typst/|{}", l.print_edition),
+            "typst/",
+            vec![
+                tree_file(&format!("templates/style.typ|{}", l.centralized_styling), "templates/style.typ"),
+                tree_file(&format!("main.typ|{}", l.typst_entry), "main.typ"),
+            ],
+        ),
+        tree_dir(
+            &format!("assets/|{}", l.shared_assets),
+            "assets/",
+            vec![
+                tree_dir("assets/images/", "images/", vec![]),
+                tree_dir("assets/diagrams/", "diagrams/", vec![]),
+            ],
+        ),
+        tree_file(&format!(".folio/config.toml|{}", l.project_settings), ".folio/config.toml"),
+    ]
+}
+
+fn render_structure_preview_column(
+    state: &NewProjectViewState<'_>,
+    labels: &NewProjectLabels,
+    cx: &App,
+) -> impl IntoElement {
+    let tree_el = tree(state.preview_tree, move |ix, entry, _selected, _win, cx| {
+        let item = entry.item();
+        let is_folder = entry.is_folder();
+        let expanded = entry.is_expanded();
+        let desc = item
+            .id
+            .as_ref()
+            .split_once('|')
+            .map_or("", |(_, d)| d)
+            .to_owned();
+        let chevron = if is_folder {
+            Icon::new(if expanded {
+                IconName::ChevronDown
+            } else {
+                IconName::ChevronRight
+            })
+            .xsmall()
+            .text_color(cx.theme().muted_foreground)
+            .into_any_element()
+        } else {
+            div().w(px(12.0)).into_any_element()
+        };
+        let icon = if is_folder {
+            Icon::new(IconName::FolderOpen).xsmall()
+        } else {
+            Icon::new(LucideIcon::FileText).xsmall()
+        };
+
+        ListItem::new(("new-proj-tree-row", ix))
+            .py_1()
+            .px_2()
+            .rounded(cx.theme().radius)
+            .child(
+                div()
+                    .w_full()
+                    .pl(px(if entry.depth() == 0 { 0.0 } else { 16.0 }))
+                    .h_flex()
+                    .items_center()
+                    .justify_between()
+                    .gap_2()
+                    .child(
+                        div()
+                            .h_flex()
+                            .items_center()
+                            .gap_1p5()
+                            .text_xs()
+                            .text_color(cx.theme().foreground)
+                            .child(chevron)
+                            .child(icon.text_color(cx.theme().muted_foreground))
+                            .child(item.label.clone()),
+                    )
+                    .child(
+                        div()
+                            .text_xs()
+                            .text_color(cx.theme().muted_foreground)
+                            .child(desc),
+                    ),
+            )
+    });
 
     div()
-        .id("new-project-backdrop")
-        .size_full()
-        .absolute()
-        .top_0()
-        .left_0()
-        .flex()
-        .items_center()
-        .justify_center()
-        .bg(cx.theme().background.opacity(0.65))
-        .on_key_down(actions.on_key_down)
-        .on_click(move |ev, window, cx| on_close_bg(ev, window, cx))
+        .flex_1()
+        .min_w(px(300.0))
+        .pt_8()
+        .v_flex()
+        .gap_2()
         .child(
             div()
-                .id("new-project-surface")
-                .w(px(680.0))
-                .v_flex()
-                .gap_3()
-                .p_5()
-                .bg(cx.theme().popover)
+                .text_xs()
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(cx.theme().muted_foreground)
+                .child(labels.preview_label.clone()),
+        )
+        .child(
+            div()
+                .w_full()
+                .h(px(280.0))
+                .p_3()
+                .rounded(cx.theme().radius_lg)
                 .border_1()
                 .border_color(cx.theme().border)
-                .rounded(cx.theme().radius_lg)
-                .shadow_lg()
-                .on_click(|_, _, cx| {
-                    cx.stop_propagation();
-                })
-                .child(
-                    div()
-                        .w_full()
-                        .h_flex()
-                        .items_center()
-                        .justify_between()
-                        .child(
-                            div()
-                                .text_base()
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .text_color(cx.theme().foreground)
-                                .child(labels.title.clone()),
-                        )
-                        .child(
-                            Button::new("new-project-close")
-                                .ghost()
-                                .xsmall()
-                                .icon(IconName::Close)
-                                .on_click(move |ev, window, cx| on_close_x(ev, window, cx)),
-                        ),
-                )
-                .child(
-                    div()
-                        .w_full()
-                        .h_flex()
-                        .items_start()
-                        .gap_4()
-                        .child(left_list)
-                        .child(right_pane),
-                )
-                .child(
-                    div()
-                        .w_full()
-                        .h_flex()
-                        .items_center()
-                        .justify_end()
-                        .gap_2()
-                        .pt_1()
-                        .border_t_1()
-                        .border_color(cx.theme().border)
-                        .child(
-                            Button::new("new-project-cancel")
-                                .ghost()
-                                .small()
-                                .label(labels.cancel_label.clone())
-                                .on_click(move |ev, window, cx| on_close_btn(ev, window, cx)),
-                        )
-                        .child(
-                            Button::new("new-project-create")
-                                .primary()
-                                .small()
-                                .label(labels.create_label.clone())
-                                .on_click(actions.create),
-                        ),
-                ),
+                .bg(cx.theme().secondary.opacity(0.35))
+                .child(tree_el),
+        )
+        .child(
+            div()
+                .text_xs()
+                .text_color(cx.theme().muted_foreground)
+                .child(labels.preview_hint.clone()),
         )
 }

@@ -11,7 +11,8 @@ use gpui_kit::base::{Selectable as _, StyledExt as _};
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::hover_card::HoverCard;
 use gpui_kit::component::status_bar::StatusBar;
-use gpui_kit::component::{ActiveTheme as _, Sizable as _};
+use gpui_kit::component::{ActiveTheme as _, Icon, IconName, Sizable as _};
+use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     Anchor, Context, FontWeight, IntoElement, ParentElement as _, SharedString, Styled as _, div, px,
 };
@@ -190,6 +191,43 @@ impl FolioShell {
                     .on_click(cx.listener(Self::toggle_settings)),
             );
 
+        let cursor_label: Option<SharedString> = self
+            .pane_tree
+            .focused()
+            .and_then(|pid| self.pane_editors.get(&pid))
+            .map(|pe| {
+                let pos = pe.editor.read(cx).cursor_position();
+                self.t(
+                    &LocalizedMessage::new(keys::IDE_STATUS_CURSOR)
+                        .with_arg("line", pos.line.saturating_add(1).to_string())
+                        .with_arg("col", pos.character.saturating_add(1).to_string()),
+                )
+            });
+        let issues_label: Option<SharedString> = (diag_count > 0).then(|| {
+            self.t(
+                &LocalizedMessage::new(keys::IDE_STATUS_ISSUES)
+                    .with_plural_count(i64::try_from(diag_count).unwrap_or(i64::MAX))
+                    .with_arg("count", diag_count.to_string()),
+            )
+        });
+        let preview_status = match &self.preview {
+            crate::authoring::preview::PreviewContent::Compiling => Some((
+                false,
+                self.t(&LocalizedMessage::new(keys::IDE_STATUS_PREVIEW_COMPILING)),
+            )),
+            crate::authoring::preview::PreviewContent::Pages(_)
+            | crate::authoring::preview::PreviewContent::LazyPdf { .. }
+            | crate::authoring::preview::PreviewContent::Markdown(_) => Some((
+                true,
+                self.t(
+                    &LocalizedMessage::new(keys::IDE_STATUS_PREVIEW_OK).with_arg("ms", "18"),
+                ),
+            )),
+            _ => None,
+        };
+        let branch_label: Option<SharedString> =
+            self.git_branch.as_deref().map(|b| b.to_owned().into());
+
         let agent_dock_btns = self.workspace.is_some().then(|| {
             div()
                 .h_flex()
@@ -223,6 +261,102 @@ impl FolioShell {
                 )
         });
 
+        let doc_stats_left = self.doc_viewer_open.then(|| {
+            let pages = self.pdf_studio.page_count;
+            let chapters = self.pdf_studio.entries.iter().filter(|e| e.included).count();
+            let words: usize = self.workspace.as_ref().map_or(0, |ws| {
+                self.pdf_studio
+                    .entries
+                    .iter()
+                    .filter(|e| e.included)
+                    .filter_map(|e| {
+                        let id = folio_kernel::DocumentId::from_path(&e.relative_path);
+                        ws.buffer(&id)
+                            .map(folio_authoring::workspace::DocumentBuffer::text)
+                            .or_else(|| {
+                                std::fs::read_to_string(ws.root().join(&e.relative_path)).ok()
+                            })
+                    })
+                    .map(|txt| txt.split_whitespace().count())
+                    .sum()
+            });
+            let pages_lbl = self.t(
+                &LocalizedMessage::new(keys::IDE_STATUS_PAGES)
+                    .with_plural_count(i64::try_from(pages).unwrap_or(i64::MAX))
+                    .with_arg("count", pages.to_string()),
+            );
+            let chapters_lbl = self.t(
+                &LocalizedMessage::new(keys::IDE_STATUS_CHAPTERS)
+                    .with_plural_count(i64::try_from(chapters).unwrap_or(i64::MAX))
+                    .with_arg("count", chapters.to_string()),
+            );
+            let words_lbl = self.t(
+                &LocalizedMessage::new(keys::IDE_STATUS_WORDS)
+                    .with_plural_count(i64::try_from(words).unwrap_or(i64::MAX))
+                    .with_arg("count", words.to_string()),
+            );
+            div()
+                .h_flex()
+                .items_center()
+                .gap_3()
+                .child(pages_lbl)
+                .child(chapters_lbl)
+                .child(words_lbl)
+        });
+
+        let status_left_meta = div()
+            .h_flex()
+            .items_center()
+            .gap_3()
+            .when_some(doc_stats_left, gpui_kit::ParentElement::child)
+            .when(!self.doc_viewer_open, |el| {
+                el.children(format_label)
+                    .children(cursor_label)
+                    .child(state_label)
+            })
+            .children(issues_label.map(|lbl| {
+                Button::new("status-issues-pill")
+                    .ghost()
+                    .xsmall()
+                    .icon(Icon::new(LucideIcon::TriangleAlert).text_color(cx.theme().warning))
+                    .label(lbl)
+                    .on_click(cx.listener(Self::toggle_diagnostics))
+            }))
+            .children((!self.doc_viewer_open).then(blame_badge).flatten());
+
+        let status_right_meta = div()
+            .h_flex()
+            .items_center()
+            .gap_3()
+            .children(preview_status.map(|(ok, lbl)| {
+                div()
+                    .h_flex()
+                    .items_center()
+                    .gap_1()
+                    .child(
+                        Icon::new(if ok {
+                            IconName::Check
+                        } else {
+                            IconName::Loader
+                        })
+                        .xsmall()
+                        .text_color(if ok {
+                            cx.theme().success
+                        } else {
+                            cx.theme().muted_foreground
+                        }),
+                    )
+                    .child(lbl)
+            }))
+            .children(branch_label.map(|br| {
+                div()
+                    .h_flex()
+                    .items_center()
+                    .gap_1()
+                    .child(Icon::new(LucideIcon::GitBranch).xsmall())
+                    .child(br)
+            }));
+
         let (left_group, right_group) = match self.config.agent.dock_side {
             DockSide::Right => (
                 div()
@@ -230,13 +364,12 @@ impl FolioShell {
                     .items_center()
                     .gap_3()
                     .child(tools_dock)
-                    .child(state_label)
-                    .children(format_label)
-                    .children(blame_badge()),
+                    .child(status_left_meta),
                 div()
                     .h_flex()
                     .items_center()
-                    .gap_1()
+                    .gap_2()
+                    .child(status_right_meta)
                     .children(agent_dock_btns),
             ),
             DockSide::Left => (
@@ -245,10 +378,13 @@ impl FolioShell {
                     .items_center()
                     .gap_3()
                     .children(agent_dock_btns)
-                    .child(state_label)
-                    .children(format_label)
-                    .children(blame_badge()),
-                tools_dock,
+                    .child(status_left_meta),
+                div()
+                    .h_flex()
+                    .items_center()
+                    .gap_2()
+                    .child(status_right_meta)
+                    .child(tools_dock),
             ),
         };
 

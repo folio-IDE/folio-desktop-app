@@ -14,8 +14,10 @@ use gpui_kit::assets::IconName as LucideIcon;
 use gpui_kit::base::StyledExt as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::scroll::ScrollableElement as _;
+use gpui_kit::component::shimmer::ShimmerText;
 use gpui_kit::component::spinner::Spinner;
 use gpui_kit::component::{ActiveTheme as _, Icon, IconName, Sizable as _};
+use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     AnyElement, App, Context, ElementId, FontWeight, InteractiveElement as _, IntoElement,
     ParentElement as _, SharedString, StatefulInteractiveElement as _, Styled as _, div, px,
@@ -403,7 +405,9 @@ pub(super) fn render_work_group(
     on_toggle_group: &Rc<AgentArgCb<usize>>,
     on_open_diff: &Rc<AgentDiffCb>,
     on_toggle_expand: &Rc<AgentArgCb<usize>>,
-    cx: &App,
+    on_copy: &Rc<AgentArgCb<String>>,
+    window: &mut gpui_kit::gpui::Window,
+    cx: &mut App,
 ) -> gpui_kit::AnyElement {
     let active_tool = entries.iter().rev().find_map(|e| match e {
         AgentChatEntry::ToolCall { name, ok: None, .. } => Some(name.as_str()),
@@ -435,7 +439,21 @@ pub(super) fn render_work_group(
         }
     };
 
-    let cb = Rc::clone(on_toggle_group);
+    let file_changes = entries
+        .iter()
+        .filter(|e| matches!(e, AgentChatEntry::ToolCall { diff: Some(_), .. }))
+        .count();
+
+    let header = render_work_group_header(
+        group_start,
+        &summary_label,
+        expanded,
+        running,
+        file_changes,
+        on_toggle_group,
+        cx,
+    );
+
     let mut container = div()
         .id(ElementId::Name(
             format!("agent-work-group-{group_start}").into(),
@@ -443,22 +461,84 @@ pub(super) fn render_work_group(
         .w_full()
         .v_flex()
         .gap_1p5()
+        .child(header);
+
+    let revealed = crate::shell::render::home::motion::reveal_presence(
+        ("agent-work-group-reveal", group_start),
+        expanded,
+        |cx| {
+            let mut inner = div()
+                .w_full()
+                .pl_3()
+                .border_l_1()
+                .border_color(cx.theme().border)
+                .v_flex()
+                .gap_1p5();
+            for (offset, entry) in entries.iter().enumerate() {
+                let entry_idx = group_start + offset;
+                inner = inner.child(render_chat_entry(
+                    entry_idx,
+                    entry,
+                    "",
+                    None,
+                    on_open_diff,
+                    on_toggle_expand,
+                    on_copy,
+                    cx,
+                ));
+            }
+            inner.into_any_element()
+        },
+        window,
+        cx,
+    );
+    container = container.children(revealed);
+
+    container.into_any_element()
+}
+
+fn render_work_group_header(
+    group_start: usize,
+    summary_label: &str,
+    expanded: bool,
+    running: bool,
+    file_changes: usize,
+    on_toggle_group: &Rc<AgentArgCb<usize>>,
+    cx: &App,
+) -> AnyElement {
+    let cb = Rc::clone(on_toggle_group);
+    let label_el: AnyElement = if running {
+        ShimmerText::new(summary_label.to_owned())
+            .id(ElementId::Name(
+                format!("agent-work-shimmer-{group_start}").into(),
+            ))
+            .text_xs()
+            .into_any_element()
+    } else {
+        div().child(summary_label.to_owned()).into_any_element()
+    };
+
+    div()
+        .id(ElementId::Name(
+            format!("agent-work-toggle-{group_start}").into(),
+        ))
+        .h_flex()
+        .items_center()
+        .justify_between()
+        .gap_2()
+        .py_0p5()
+        .text_xs()
+        .text_color(cx.theme().muted_foreground)
+        .cursor_pointer()
+        .hover(|s| s.text_color(cx.theme().foreground))
+        .on_click(move |_, win, app| cb(group_start, win, app))
         .child(
             div()
-                .id(ElementId::Name(
-                    format!("agent-work-toggle-{group_start}").into(),
-                ))
                 .h_flex()
                 .items_center()
                 .gap_1p5()
-                .py_0p5()
-                .text_xs()
-                .text_color(cx.theme().muted_foreground)
-                .cursor_pointer()
-                .hover(|s| s.text_color(cx.theme().foreground))
-                .on_click(move |_, win, app| cb(group_start, win, app))
                 .children(running.then(|| Spinner::new().xsmall().color(cx.theme().primary)))
-                .child(summary_label)
+                .child(label_el)
                 .child(
                     Icon::new(if expanded {
                         IconName::ChevronDown
@@ -467,32 +547,20 @@ pub(super) fn render_work_group(
                     })
                     .xsmall(),
                 ),
-        );
-
-    if expanded {
-        let mut inner = div()
-            .w_full()
-            .pl_3()
-            .border_l_1()
-            .border_color(cx.theme().border)
-            .v_flex()
-            .gap_1p5();
-        for (offset, entry) in entries.iter().enumerate() {
-            let entry_idx = group_start + offset;
-            inner = inner.child(render_chat_entry(
-                entry_idx,
-                entry,
-                "",
-                None,
-                on_open_diff,
-                on_toggle_expand,
-                &Rc::new(Box::new(|_, _, _| {})),
-                cx,
-            ));
-        }
-        container = container.child(inner);
-    }
-
-    container.into_any_element()
+        )
+        .when(file_changes > 0, |el| {
+            let label = if file_changes == 1 {
+                "1 file modified".to_owned()
+            } else {
+                format!("{file_changes} files modified")
+            };
+            el.child(
+                div()
+                    .text_xs()
+                    .text_color(cx.theme().muted_foreground)
+                    .child(label),
+            )
+        })
+        .into_any_element()
 }
 

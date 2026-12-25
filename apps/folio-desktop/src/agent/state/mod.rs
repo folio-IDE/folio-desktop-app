@@ -1,6 +1,7 @@
 //! Presentation/application state for the Agent bounded context.
 
 mod acp;
+mod app_mcp;
 mod callbacks;
 mod dispatch;
 mod runtime;

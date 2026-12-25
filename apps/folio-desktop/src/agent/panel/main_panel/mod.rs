@@ -405,7 +405,7 @@ pub fn render_agent_feed_scroller<V: 'static>(
     let respond_perm = Rc::clone(respond_perm_rc);
     let pulse_tick = state.pulse_tick;
 
-    MessageScroller::new("agent-feed-scroller", scroller.clone(), move |row_idx, _win, app| {
+    MessageScroller::new("agent-feed-scroller", scroller.clone(), move |row_idx, win, app| {
         let Some(row) = rows_rc.get(row_idx) else {
             return div().into_any_element();
         };
@@ -454,6 +454,8 @@ pub fn render_agent_feed_scroller<V: 'static>(
                 &toggle_work_group,
                 &open_diff,
                 &toggle_expand,
+                &copy_text,
+                win,
                 app,
             ),
             AgentFeedRow::Entry { idx, entry } => render_chat_entry(

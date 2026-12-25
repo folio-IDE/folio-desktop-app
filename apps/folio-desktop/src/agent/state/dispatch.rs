@@ -124,6 +124,11 @@ impl FolioShell {
             extra_context,
             active_skill,
             available_skills: self.agent_panel.skills.clone(),
+            app_bridge: self
+                .app_mcp
+                .as_ref()
+                .filter(|_| self.config.agent.app_control_enabled)
+                .map(|h| h.bridge.clone()),
         };
 
         let (event_tx, event_rx) = std::sync::mpsc::channel();
@@ -193,6 +198,13 @@ impl FolioShell {
                     thread.acp_config_options = config_options;
                     thread.acp_tier = tier;
                     thread.acp_capabilities = capabilities;
+                    for entry in &mut thread.entries {
+                        if let AgentChatEntry::ToolCall { ok, .. } = entry
+                            && ok.is_none()
+                        {
+                            *ok = Some(true);
+                        }
+                    }
                     self.agent_panel.running = false;
                     self.persist_active_agent_thread();
                 }
@@ -336,7 +348,15 @@ impl FolioShell {
                         .agent_panel
                         .turn_started_epoch
                         .map(|s| now_epoch_secs().saturating_sub(s));
-                    self.agent_panel.current_thread_mut().last_worked_secs = worked;
+                    let thread = self.agent_panel.current_thread_mut();
+                    thread.last_worked_secs = worked;
+                    for entry in &mut thread.entries {
+                        if let AgentChatEntry::ToolCall { ok, .. } = entry
+                            && ok.is_none()
+                        {
+                            *ok = Some(true);
+                        }
+                    }
                     self.agent_panel.running = false;
                     self.agent_panel.turn_started_epoch = None;
                     self.agent_panel.pending_permission = None;
@@ -438,7 +458,7 @@ impl FolioShell {
         self.agent_event_rx = Some(event_rx);
         self.agent_perm_tx = Some(perm_tx);
 
-        let mcp_servers: Vec<serde_json::Value> = if self.is_workspace_trusted(&cwd) {
+        let mut mcp_servers: Vec<serde_json::Value> = if self.is_workspace_trusted(&cwd) {
             self.config
                 .agent
                 .mcp_servers
@@ -461,6 +481,15 @@ impl FolioShell {
         } else {
             Vec::new()
         };
+        if self.config.agent.app_control_enabled
+            && let Some(app_mcp) = &self.app_mcp
+        {
+            mcp_servers.push(serde_json::json!({
+                "type": "http",
+                "name": "folio-app",
+                "url": app_mcp.url,
+            }));
+        }
         let additional_directories: Vec<PathBuf> = self
             .config
             .agent

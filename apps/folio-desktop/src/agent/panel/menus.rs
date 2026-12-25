@@ -13,6 +13,7 @@ use folio_extensions::infrastructure::acp_registry::{
 };
 use gpui_kit::assets::IconName as LucideIcon;
 use gpui_kit::base::StyledExt as _;
+use gpui_kit::component::progress::Progress;
 use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::{ActiveTheme as _, Icon, IconName, Sizable as _};
 use gpui_kit::{
@@ -31,6 +32,12 @@ pub(super) fn render_acp_plan_card<V: 'static>(
 ) -> AnyElement {
     let completed = entries.iter().filter(|e| e.status == "completed").count();
     let total = entries.len();
+    #[expect(clippy::cast_precision_loss)]
+    let pct = if total == 0 {
+        0.0
+    } else {
+        (completed as f32 / total as f32) * 100.0
+    };
     let mut card = div()
         .id("agent-acp-plan-card")
         .mx_3()
@@ -41,7 +48,7 @@ pub(super) fn render_acp_plan_card<V: 'static>(
         .border_color(cx.theme().border)
         .bg(cx.theme().background)
         .v_flex()
-        .gap_1()
+        .gap_1p5()
         .child(
             div()
                 .id("agent-acp-plan-header")
@@ -71,7 +78,8 @@ pub(super) fn render_acp_plan_card<V: 'static>(
                     .xsmall()
                     .text_color(cx.theme().muted_foreground),
                 ),
-        );
+        )
+        .child(Progress::new("agent-acp-plan-progress").value(pct));
 
     if expanded {
         let mut list = div()

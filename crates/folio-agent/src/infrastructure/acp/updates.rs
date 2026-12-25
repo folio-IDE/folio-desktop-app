@@ -72,10 +72,11 @@ pub(super) fn handle_session_update(params: &Value, event_tx: &Sender<AgentEvent
                 .unwrap_or("tool")
                 .to_owned();
             let _ = event_tx.send(AgentEvent::ToolStarted {
-                id,
-                name: title,
+                id: id.clone(),
+                name: title.clone(),
                 summary: String::new(),
             });
+            emit_tool_finish_if_terminal(update, id, title, event_tx);
         }
         "tool_call_update" => {
             let id = update
@@ -83,24 +84,36 @@ pub(super) fn handle_session_update(params: &Value, event_tx: &Sender<AgentEvent
                 .and_then(Value::as_str)
                 .unwrap_or("acp-tool")
                 .to_owned();
-            let status = update.get("status").and_then(Value::as_str).unwrap_or("");
-            if matches!(status, "completed" | "failed") {
-                let title = update
-                    .get("title")
-                    .and_then(Value::as_str)
-                    .unwrap_or("tool")
-                    .to_owned();
-                let (output, file_diff) = parse_tool_call_update_content(update);
-                let _ = event_tx.send(AgentEvent::ToolFinished {
-                    id,
-                    name: title,
-                    ok: status == "completed",
-                    output,
-                    file_diff,
-                });
-            }
+            let title = update
+                .get("title")
+                .and_then(Value::as_str)
+                .unwrap_or("tool")
+                .to_owned();
+            emit_tool_finish_if_terminal(update, id, title, event_tx);
         }
         _ => {}
+    }
+}
+
+fn emit_tool_finish_if_terminal(
+    update: &Value,
+    id: String,
+    name: String,
+    event_tx: &Sender<AgentEvent>,
+) {
+    let status = update.get("status").and_then(Value::as_str).unwrap_or("");
+    if matches!(
+        status,
+        "completed" | "success" | "done" | "failed" | "error" | "cancelled"
+    ) {
+        let (output, file_diff) = parse_tool_call_update_content(update);
+        let _ = event_tx.send(AgentEvent::ToolFinished {
+            id,
+            name,
+            ok: matches!(status, "completed" | "success" | "done"),
+            output,
+            file_diff,
+        });
     }
 }
 

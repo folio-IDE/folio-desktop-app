@@ -7,11 +7,14 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, Sender};
 
+use crate::infrastructure::app_mcp::AppControlBridge;
 use crate::infrastructure::provider::{
     AgentTurnMessage, ProviderRequestConfig, request_provider_step_streaming,
 };
 use crate::infrastructure::skills::{AgentSkill, load_workspace_instructions};
-use crate::infrastructure::tools::{AgentMode, CheckpointSnapshot, execute_tool};
+use crate::infrastructure::tools::{
+    AgentMode, CheckpointSnapshot, execute_app_control_tool, execute_tool,
+};
 use folio_extensions::infrastructure::acp_registry::{
     AcpAuthMethod, AcpConfigOption, AcpModeInfo, AcpModelInfo, AcpPlanEntry, AcpServerCapabilities,
     AcpSessionSummary, AcpSlashCommand, AcpTierInfo,
@@ -141,6 +144,8 @@ pub struct AgentTurnRequest {
     pub active_skill: Option<AgentSkill>,
     /// All discovered skills (used for metadata discovery).
     pub available_skills: Vec<AgentSkill>,
+    /// Optional bridge for controlling the running Folio desktop UI.
+    pub app_bridge: Option<AppControlBridge>,
 }
 
 /// Runs the multi-step agent loop synchronously on a worker thread.
@@ -217,6 +222,7 @@ pub fn run_agent_turn(
             }
             let result = execute_turn_tool(
                 &req.workspace_root,
+                req.app_bridge.as_ref(),
                 call,
                 &mut checkpoint,
                 event_tx,
@@ -231,6 +237,7 @@ pub fn run_agent_turn(
 
 fn execute_turn_tool(
     workspace_root: &Path,
+    app_bridge: Option<&AppControlBridge>,
     call: crate::infrastructure::provider::ProviderToolCall,
     checkpoint: &mut CheckpointSnapshot,
     event_tx: &Sender<AgentEvent>,
@@ -243,12 +250,17 @@ fn execute_turn_tool(
         summary,
     });
 
-    if call.name == "run_command" {
+    if matches!(
+        call.name.as_str(),
+        "run_command" | "folio_run_in_terminal" | "folio_git_checkout_branch" | "folio_export_pdf"
+    ) {
         let cmd = call
             .args
             .get("command")
+            .or_else(|| call.args.get("branch"))
+            .or_else(|| call.args.get("output_path"))
             .and_then(serde_json::Value::as_str)
-            .unwrap_or("")
+            .unwrap_or(&call.name)
             .to_owned();
         let _ = event_tx.send(AgentEvent::PermissionRequired {
             id: call.id.clone(),
@@ -281,7 +293,14 @@ fn execute_turn_tool(
         .and_then(|rel| fs::read_to_string(workspace_root.join(rel)).ok())
         .unwrap_or_default();
 
-    let result = execute_tool(workspace_root, &call.name, &call.args, checkpoint);
+    let result = if call.name.starts_with("folio_") {
+        match app_bridge {
+            Some(bridge) => execute_app_control_tool(bridge, &call.name, &call.args),
+            None => Err("Folio App Control bridge is unavailable.".to_owned()),
+        }
+    } else {
+        execute_tool(workspace_root, &call.name, &call.args, checkpoint)
+    };
     if checkpoint.file_count() > prev_count {
         let _ = event_tx.send(AgentEvent::CheckpointUpdated(checkpoint.clone()));
     }
@@ -313,8 +332,12 @@ fn execute_turn_tool(
 
 fn build_system_prompt(req: &AgentTurnRequest) -> String {
     let mut prompt = String::from(
-        "You are Folio Agent, an expert Docs-as-Code assistant inside the Folio IDE.\n\
-         Use the provided workspace tools to inspect files, make targeted edits, and verify Typst compilation with `compile_typst`.\n\
+        "You are Folio Agent, an expert Docs-as-Code assistant built into the Folio IDE.\n\
+         Folio specializes exclusively in **Typst** and **Pandoc** (Markdown + `{=typst}` blocks, Dual `markdown/` + `typst/`, and Hybrid layouts).\n\
+         Key Folio conventions:\n\
+         - Project manifests live in `.folio/config.toml` and `.folio/pdf.toml`.\n\
+         - Single-file design: all Typst layout, typography, colors, and presets live in `templates/style.typ` (or `typst/templates/style.typ`); chapter files stay clean.\n\
+         - Use `compile_typst` or `folio_compile_and_preview` to verify compilation and inspect layout, `folio_get_diagnostics` for live LSP/Folio diagnostics, and `folio_get_app_guide` whenever the user asks how to configure Folio (fonts, themes, LSPs, PDF Studio, or Pandoc/Typst workflows).\n\
          Be concise, preserve existing prose, and only state verified file paths and tool outputs.\n",
     );
 
@@ -384,10 +407,43 @@ fn summarize_tool_args(name: &str, args: &serde_json::Value) -> String {
             .and_then(serde_json::Value::as_str)
             .unwrap_or("")
             .to_owned(),
-        "run_command" => args
+        "run_command" | "folio_run_in_terminal" => args
             .get("command")
             .and_then(serde_json::Value::as_str)
             .unwrap_or("")
+            .to_owned(),
+        "folio_open_file" | "folio_edit_buffer" | "folio_get_diagnostics" | "folio_git_diff" => {
+            args.get("path")
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or("workspace")
+                .to_owned()
+        }
+        "folio_switch_view" => args
+            .get("mode")
+            .and_then(serde_json::Value::as_str)
+            .map(|m| format!("Switch view -> {m}"))
+            .unwrap_or_default(),
+        "folio_compile_and_preview" => args
+            .get("page")
+            .and_then(serde_json::Value::as_u64)
+            .map_or_else(
+                || "Compile & refresh preview".to_owned(),
+                |p| format!("Compile & render page {p}"),
+            ),
+        "folio_git_checkout_branch" => args
+            .get("branch")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or("")
+            .to_owned(),
+        "folio_set_theme" => args
+            .get("theme_name")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or("")
+            .to_owned(),
+        "folio_get_app_guide" => args
+            .get("topic")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or("overview")
             .to_owned(),
         _ => String::new(),
     }

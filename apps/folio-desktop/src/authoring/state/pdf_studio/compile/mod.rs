@@ -222,7 +222,17 @@ impl FolioShell {
     }
 
     pub(crate) fn request_pdf_pages(&mut self, range: std::ops::Range<usize>, cx: &mut Context<Self>) {
-        const MAX_CONCURRENT_RASTERS: usize = 2;
+        let zoom_pct = self.pdf_studio.zoom_pct;
+        self.request_pdf_pages_at_zoom(range, zoom_pct, cx);
+    }
+
+    pub(crate) fn request_pdf_pages_at_zoom(
+        &mut self,
+        range: std::ops::Range<usize>,
+        zoom_pct: u16,
+        cx: &mut Context<Self>,
+    ) {
+        const MAX_CONCURRENT_RASTERS: usize = 4;
 
         let Some(doc) = self.pdf_studio.document.clone() else {
             return;
@@ -232,16 +242,18 @@ impl FolioShell {
             return;
         }
         let generation = self.pdf_studio.generation;
-        let zoom_pct = self.pdf_studio.zoom_pct;
-        let start = range.start.saturating_sub(1);
-        let end = (range.end + 1).min(total);
+        let start = range.start.saturating_sub(2);
+        let end = (range.end + 4).min(total);
+        self.pdf_studio.visible_range = start..end;
         self.pdf_studio.last_visible_span = end.saturating_sub(start);
         if range.start < total {
             self.pdf_studio.active_page_0 = range.start;
+            self.doc_viewer_active_page = range.start;
         }
 
         for idx in start..end {
-            if !self.pdf_studio.text_layers.contains_key(&idx)
+            if !self.doc_viewer_open
+                && !self.pdf_studio.text_layers.contains_key(&idx)
                 && !self.pdf_studio.text_in_flight.contains(&idx)
             {
                 self.pdf_studio.text_in_flight.insert(idx);
@@ -268,12 +280,7 @@ impl FolioShell {
                 break;
             }
             let key = (idx, zoom_pct);
-            let already_cached_any_zoom = self
-                .pdf_studio
-                .page_cache
-                .keys()
-                .any(|(p, _)| *p == idx);
-            if already_cached_any_zoom
+            if self.pdf_studio.page_cache.contains_key(&key)
                 || self.pdf_studio.in_flight_pages.contains(&key)
                 || self.pdf_studio.failed_pages.contains(&key)
             {
@@ -281,7 +288,7 @@ impl FolioShell {
             }
             self.pdf_studio.in_flight_pages.insert(key);
             let doc_ref = Arc::clone(&doc);
-            let dpi = ((u32::from(zoom_pct.max(50)) * 144) / 100).clamp(72, 288) as u16;
+            let dpi = ((u32::from(zoom_pct.max(40)) * 144) / 100).clamp(72, 288) as u16;
             cx.spawn(async move |this, cx| {
                 let png_opt = cx
                     .background_executor()
@@ -298,6 +305,53 @@ impl FolioShell {
                         cx.notify();
                     } else {
                         shell.pdf_studio.failed_pages.insert(key);
+                    }
+                });
+            })
+            .detach();
+        }
+    }
+
+    pub(crate) fn request_pdf_thumbs(&mut self, range: std::ops::Range<usize>, cx: &mut Context<Self>) {
+        const MAX_CONCURRENT_THUMBS: usize = 4;
+        const THUMB_DPI: u16 = 48;
+
+        let Some(doc) = self.pdf_studio.document.clone() else {
+            return;
+        };
+        let total = self.pdf_studio.page_count;
+        if total == 0 {
+            return;
+        }
+        let generation = self.pdf_studio.generation;
+        let start = range.start;
+        let end = range.end.min(total);
+
+        for idx in start..end {
+            if self.pdf_studio.in_flight_thumbs.len() >= MAX_CONCURRENT_THUMBS {
+                break;
+            }
+            if self.pdf_studio.thumb_cache.contains_key(&idx)
+                || self.pdf_studio.in_flight_thumbs.contains(&idx)
+            {
+                continue;
+            }
+            self.pdf_studio.in_flight_thumbs.insert(idx);
+            let doc_ref = Arc::clone(&doc);
+            cx.spawn(async move |this, cx| {
+                let png_opt = cx
+                    .background_executor()
+                    .spawn(async move { doc_ref.render_page_png(idx, THUMB_DPI) })
+                    .await;
+                let _ = this.update(cx, |shell, cx| {
+                    if shell.pdf_studio.generation != generation {
+                        return;
+                    }
+                    shell.pdf_studio.in_flight_thumbs.remove(&idx);
+                    if let Some(png) = png_opt {
+                        let image = Arc::new(Image::from_bytes(ImageFormat::Png, png));
+                        shell.pdf_studio.cache_thumb(idx, image);
+                        cx.notify();
                     }
                 });
             })

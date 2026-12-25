@@ -210,6 +210,10 @@ pub fn generate_preset_project_files(
             contents: String::new(),
         },
         DynamicTemplateFile {
+            path: "assets/diagrams/.gitkeep".to_owned(),
+            contents: String::new(),
+        },
+        DynamicTemplateFile {
             path: "dist/.gitkeep".to_owned(),
             contents: String::new(),
         },

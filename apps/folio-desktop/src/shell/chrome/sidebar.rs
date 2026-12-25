@@ -197,7 +197,15 @@ impl FolioShell {
         if self.sidebar_mode == SidebarMode::SourceControl {
             return self.render_source_control(cx).into_any_element();
         }
-        let title = self.t(&LocalizedMessage::new(keys::SHELL_EXPLORER_TITLE));
+        let structure_title = self.t(&LocalizedMessage::new(keys::IDE_SIDEBAR_STRUCTURE));
+        let counts = self.collect_ide_project_counts();
+        let total_diags = self.unified_diagnostics().len();
+        let mut diag_by_file: HashMap<PathBuf, usize> = HashMap::new();
+        for d in self.unified_diagnostics() {
+            *diag_by_file
+                .entry(PathBuf::from(d.doc_id.as_str()))
+                .or_insert(0) += 1;
+        }
         let content = if self.workspace.is_none() {
             div()
                 .text_sm()
@@ -322,7 +330,12 @@ impl FolioShell {
                 let click_entity = shell_entity.clone();
                 let click_path = rel_path.clone();
                 let ctx_entity = shell_entity.clone();
-                let ctx_path = rel_path;
+                let ctx_path = rel_path.clone();
+                let file_diag_count = if is_folder {
+                    0
+                } else {
+                    diag_by_file.get(&rel_path).copied().unwrap_or(0)
+                };
 
                 ListItem::new(ix)
                     .py_1()
@@ -333,6 +346,11 @@ impl FolioShell {
                         el.on_click(move |_, win, app| {
                             click_entity.update(app, |this, cx| {
                                 this.explorer_context_menu = None;
+                                this.settings_open = false;
+                                this.assets_catalog_open = false;
+                                this.diagrams_studio_open = false;
+                                this.doc_viewer_open = false;
+                                this.pdf_studio.open = false;
                                 if is_image_asset_path(&click_path) {
                                     this.open_image_path(&click_path, win, cx);
                                 } else {
@@ -387,6 +405,16 @@ impl FolioShell {
                                     .font_weight(FontWeight::SEMIBOLD)
                                     .text_color(color)
                                     .child(letter)
+                            }))
+                            .children((file_diag_count > 0).then(|| {
+                                div()
+                                    .px_1p5()
+                                    .rounded(cx.theme().radius)
+                                    .bg(cx.theme().danger.opacity(0.14))
+                                    .text_size(px(11.0))
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(cx.theme().danger)
+                                    .child(file_diag_count.to_string())
                             })),
                     )
             })
@@ -400,12 +428,16 @@ impl FolioShell {
             .border_r_1()
             .border_color(cx.theme().border)
             .px_2()
-            .py_3()
+            .py_2()
             .gap_2()
             .overflow_hidden()
-            .child(self.render_explorer_header(title, cx))
+            .child(self.render_ide_project_header(cx))
+            .child(self.render_ide_doc_nav(&counts, cx))
+            .child(div().h(px(1.0)).w_full().bg(cx.theme().border.opacity(0.5)))
+            .child(self.render_explorer_header(structure_title, cx))
             .children(self.explorer_prompt.as_ref().map(|p| self.render_explorer_prompt_bar(p, cx)))
             .child(div().flex_1().min_h_0().overflow_hidden().child(content))
+            .child(self.render_ide_sidebar_footer(total_diags, cx))
             .into_any_element()
     }
 }

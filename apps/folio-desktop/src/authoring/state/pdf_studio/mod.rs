@@ -20,9 +20,9 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 impl FolioShell {
-    pub(crate) fn open_pdf_studio(&mut self, _: &ClickEvent, _: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn prepare_pdf_bundle_state(&mut self) -> bool {
         let Some(ws) = &self.workspace else {
-            return;
+            return false;
         };
         let manifest = PdfProjectConfig::load_for_workspace(ws.root()).unwrap_or_default();
         let style_template = discover_style_template(ws.root(), manifest.style_template.as_deref());
@@ -84,7 +84,19 @@ impl FolioShell {
         let mut config =
             Self::bundle_config_from_manifest(ws, &manifest, style_template.as_deref());
         config.include_toc = include_toc;
+        config.style_template = style_template;
         self.pdf_studio.config = config;
+        true
+    }
+
+    pub(crate) fn open_pdf_studio(&mut self, _: &ClickEvent, _: &mut Window, cx: &mut Context<Self>) {
+        if !self.prepare_pdf_bundle_state() {
+            return;
+        }
+        self.doc_viewer_open = false;
+        self.assets_catalog_open = false;
+        self.diagrams_studio_open = false;
+        self.project_settings_open = false;
         self.pdf_studio.open = true;
         self.pdf_studio.status_note = None;
         self.settings_open = false;
@@ -286,6 +298,7 @@ impl FolioShell {
             pandoc_bin: None,
             typst_bin: None,
             workspace_root: Some(ws.root().to_path_buf()),
+            style_template: style_template.map(Path::to_path_buf),
         };
         if let Some(style_rel) = style_template {
             let style_id = DocumentId::from_path(style_rel);

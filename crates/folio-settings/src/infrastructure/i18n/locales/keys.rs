@@ -581,3 +581,287 @@ pub const HOME_QUICK_NEW_PROJECT_DESC: MessageKey =
 pub const HOME_TYPST_INCLUDED: MessageKey = MessageKey::from_static("home.typst_included");
 /// Home projects list empty hint.
 pub const HOME_PROJECTS_EMPTY: MessageKey = MessageKey::from_static("home.projects.empty");
+/// Home featured project card eyebrow label.
+pub const HOME_PROJECTS_CONTINUE: MessageKey =
+    MessageKey::from_static("home.projects.continue_label");
+/// Home featured project card Open button.
+pub const HOME_PROJECTS_OPEN: MessageKey = MessageKey::from_static("home.projects.open_btn");
+/// Home all-projects table heading.
+pub const HOME_PROJECTS_ALL_TITLE: MessageKey =
+    MessageKey::from_static("home.projects.all_title");
+/// Home projects table column: Name.
+pub const HOME_PROJECTS_COL_NAME: MessageKey =
+    MessageKey::from_static("home.projects.col_name");
+/// Home projects table column: Format.
+pub const HOME_PROJECTS_COL_FORMAT: MessageKey =
+    MessageKey::from_static("home.projects.col_format");
+/// Home projects table column: Pages.
+pub const HOME_PROJECTS_COL_PAGES: MessageKey =
+    MessageKey::from_static("home.projects.col_pages");
+/// Home projects table column: Modified.
+pub const HOME_PROJECTS_COL_MODIFIED: MessageKey =
+    MessageKey::from_static("home.projects.col_modified");
+/// Home project pages pill (pluralized with `count`).
+pub const HOME_PROJECTS_PAGES_PILL: MessageKey =
+    MessageKey::from_static("home.projects.pages_pill");
+/// Home project issues pill (pluralized with `count`).
+pub const HOME_PROJECTS_ISSUES_PILL: MessageKey =
+    MessageKey::from_static("home.projects.issues_pill");
+/// New project page subtitle.
+pub const PROJECT_NEW_SUBTITLE: MessageKey = MessageKey::from_static("project.new.subtitle");
+/// New project format section label.
+pub const PROJECT_NEW_FORMAT_LABEL: MessageKey =
+    MessageKey::from_static("project.new.format_label");
+/// New project style pack label.
+pub const PROJECT_NEW_STYLE_PACK_LABEL: MessageKey =
+    MessageKey::from_static("project.new.style_pack_label");
+/// New project language label.
+pub const PROJECT_NEW_LANGUAGE_LABEL: MessageKey =
+    MessageKey::from_static("project.new.language_label");
+/// New project structure label.
+pub const PROJECT_NEW_STRUCTURE_LABEL: MessageKey =
+    MessageKey::from_static("project.new.structure_label");
+/// New project Git init description.
+pub const PROJECT_NEW_GIT_DESC: MessageKey = MessageKey::from_static("project.new.git_desc");
+/// New project preview footer hint.
+pub const PROJECT_NEW_PREVIEW_HINT: MessageKey =
+    MessageKey::from_static("project.new.preview_hint");
+/// New project architecture option: Hybrid title.
+pub const PROJECT_NEW_ARCH_HYBRID_TITLE: MessageKey =
+    MessageKey::from_static("project.new.arch.hybrid.title");
+/// New project architecture option: Hybrid description.
+pub const PROJECT_NEW_ARCH_HYBRID_DESC: MessageKey =
+    MessageKey::from_static("project.new.arch.hybrid.desc");
+/// New project architecture option: Native Typst title.
+pub const PROJECT_NEW_ARCH_NATIVE_TITLE: MessageKey =
+    MessageKey::from_static("project.new.arch.native.title");
+/// New project architecture option: Native Typst description.
+pub const PROJECT_NEW_ARCH_NATIVE_DESC: MessageKey =
+    MessageKey::from_static("project.new.arch.native.desc");
+/// New project architecture option: Dual title.
+pub const PROJECT_NEW_ARCH_DUAL_TITLE: MessageKey =
+    MessageKey::from_static("project.new.arch.dual.title");
+/// New project architecture option: Dual description.
+pub const PROJECT_NEW_ARCH_DUAL_DESC: MessageKey =
+    MessageKey::from_static("project.new.arch.dual.desc");
+/// New project layout option: Academic description.
+pub const PROJECT_NEW_LAYOUT_ACADEMIC_DESC: MessageKey =
+    MessageKey::from_static("project.new.layout.academic.desc");
+/// New project layout option: Simple description.
+pub const PROJECT_NEW_LAYOUT_SIMPLE_DESC: MessageKey =
+    MessageKey::from_static("project.new.layout.simple.desc");
+/// New project preview tree: front-matter description.
+pub const PROJECT_NEW_TREE_FRONT_MATTER: MessageKey =
+    MessageKey::from_static("project.new.tree.front_matter");
+/// New project preview tree: cover page description.
+pub const PROJECT_NEW_TREE_COVER_PAGE: MessageKey =
+    MessageKey::from_static("project.new.tree.cover_page");
+/// New project preview tree: one file per chapter description.
+pub const PROJECT_NEW_TREE_CHAPTERS_PER_FILE: MessageKey =
+    MessageKey::from_static("project.new.tree.chapters_per_file");
+/// New project preview tree: introduction description.
+pub const PROJECT_NEW_TREE_INTRO: MessageKey = MessageKey::from_static("project.new.tree.intro");
+/// New project preview tree: methods description.
+pub const PROJECT_NEW_TREE_METHODS: MessageKey =
+    MessageKey::from_static("project.new.tree.methods");
+/// New project preview tree: Markdown document description.
+pub const PROJECT_NEW_TREE_MARKDOWN_DOC: MessageKey =
+    MessageKey::from_static("project.new.tree.markdown_doc");
+/// New project preview tree: main document description.
+pub const PROJECT_NEW_TREE_MAIN_DOC: MessageKey =
+    MessageKey::from_static("project.new.tree.main_doc");
+/// New project preview tree: centralized styling description.
+pub const PROJECT_NEW_TREE_CENTRALIZED_STYLING: MessageKey =
+    MessageKey::from_static("project.new.tree.centralized_styling");
+/// New project preview tree: Typst styles description.
+pub const PROJECT_NEW_TREE_TYPST_STYLES: MessageKey =
+    MessageKey::from_static("project.new.tree.typst_styles");
+/// New project preview tree: images and diagrams description.
+pub const PROJECT_NEW_TREE_IMAGES_DIAGRAMS: MessageKey =
+    MessageKey::from_static("project.new.tree.images_diagrams");
+/// New project preview tree: bibliography description.
+pub const PROJECT_NEW_TREE_BIBLIOGRAPHY: MessageKey =
+    MessageKey::from_static("project.new.tree.bibliography");
+/// New project preview tree: project settings description.
+pub const PROJECT_NEW_TREE_PROJECT_SETTINGS: MessageKey =
+    MessageKey::from_static("project.new.tree.project_settings");
+/// New project preview tree: Typst chapters description.
+pub const PROJECT_NEW_TREE_TYPST_CHAPTERS: MessageKey =
+    MessageKey::from_static("project.new.tree.typst_chapters");
+/// New project preview tree: Markdown content description.
+pub const PROJECT_NEW_TREE_MARKDOWN_CONTENT: MessageKey =
+    MessageKey::from_static("project.new.tree.markdown_content");
+/// New project preview tree: Markdown entry description.
+pub const PROJECT_NEW_TREE_MARKDOWN_ENTRY: MessageKey =
+    MessageKey::from_static("project.new.tree.markdown_entry");
+/// New project preview tree: print edition in Typst description.
+pub const PROJECT_NEW_TREE_PRINT_EDITION: MessageKey =
+    MessageKey::from_static("project.new.tree.print_edition");
+/// New project preview tree: Typst entry description.
+pub const PROJECT_NEW_TREE_TYPST_ENTRY: MessageKey =
+    MessageKey::from_static("project.new.tree.typst_entry");
+/// New project preview tree: shared assets description.
+pub const PROJECT_NEW_TREE_SHARED_ASSETS: MessageKey =
+    MessageKey::from_static("project.new.tree.shared_assets");
+/// IDE sidebar nav: Document.
+pub const IDE_NAV_DOCUMENT: MessageKey = MessageKey::from_static("ide.nav.document");
+/// IDE sidebar nav: Bibliography.
+pub const IDE_NAV_BIBLIOGRAPHY: MessageKey = MessageKey::from_static("ide.nav.bibliography");
+/// IDE sidebar nav: Assets/Resources.
+pub const IDE_NAV_ASSETS: MessageKey = MessageKey::from_static("ide.nav.assets");
+/// IDE sidebar nav: Diagrams.
+pub const IDE_NAV_DIAGRAMS: MessageKey = MessageKey::from_static("ide.nav.diagrams");
+/// IDE sidebar nav: Style.
+pub const IDE_NAV_STYLE: MessageKey = MessageKey::from_static("ide.nav.style");
+/// IDE sidebar nav: Project settings.
+pub const IDE_NAV_PROJECT_SETTINGS: MessageKey =
+    MessageKey::from_static("ide.nav.project_settings");
+/// IDE sidebar section: Structure.
+pub const IDE_SIDEBAR_STRUCTURE: MessageKey = MessageKey::from_static("ide.sidebar.structure");
+/// IDE sidebar footer: Issues.
+pub const IDE_SIDEBAR_ISSUES: MessageKey = MessageKey::from_static("ide.sidebar.issues");
+/// IDE sidebar footer: Agent.
+pub const IDE_SIDEBAR_AGENT: MessageKey = MessageKey::from_static("ide.sidebar.agent");
+/// IDE sidebar footer: App settings.
+pub const IDE_SIDEBAR_SETTINGS: MessageKey = MessageKey::from_static("ide.sidebar.settings");
+/// IDE topbar: Export button.
+pub const IDE_ACTION_EXPORT: MessageKey = MessageKey::from_static("ide.action.export");
+/// IDE preview scope: Chapter.
+pub const IDE_PREVIEW_SCOPE_CHAPTER: MessageKey =
+    MessageKey::from_static("ide.preview.scope_chapter");
+/// IDE preview scope: Document.
+pub const IDE_PREVIEW_SCOPE_DOCUMENT: MessageKey =
+    MessageKey::from_static("ide.preview.scope_document");
+/// IDE preview page counter (`current`, `total`).
+pub const IDE_PREVIEW_PAGE_OF: MessageKey = MessageKey::from_static("ide.preview.page_of");
+/// IDE status bar cursor position (`line`, `col`).
+pub const IDE_STATUS_CURSOR: MessageKey = MessageKey::from_static("ide.status.cursor");
+/// IDE status bar preview up to date (`ms`).
+pub const IDE_STATUS_PREVIEW_OK: MessageKey = MessageKey::from_static("ide.status.preview_ok");
+/// IDE status bar preview compiling.
+pub const IDE_STATUS_PREVIEW_COMPILING: MessageKey =
+    MessageKey::from_static("ide.status.preview_compiling");
+/// IDE status bar issues count (pluralized with `count`).
+pub const IDE_STATUS_ISSUES: MessageKey = MessageKey::from_static("ide.status.issues");
+/// IDE status bar pages count (pluralized with `count`).
+pub const IDE_STATUS_PAGES: MessageKey = MessageKey::from_static("ide.status.pages");
+/// IDE status bar chapters count (pluralized with `count`).
+pub const IDE_STATUS_CHAPTERS: MessageKey = MessageKey::from_static("ide.status.chapters");
+/// IDE status bar words count (pluralized with `count`).
+pub const IDE_STATUS_WORDS: MessageKey = MessageKey::from_static("ide.status.words");
+/// IDE Document Viewer rail tab: Pages.
+pub const IDE_VIEWER_TAB_PAGES: MessageKey = MessageKey::from_static("ide.viewer.tab_pages");
+/// IDE Document Viewer rail tab: Outline/Index.
+pub const IDE_VIEWER_TAB_OUTLINE: MessageKey = MessageKey::from_static("ide.viewer.tab_outline");
+/// IDE Document Viewer empty outline hint.
+pub const IDE_VIEWER_OUTLINE_EMPTY: MessageKey =
+    MessageKey::from_static("ide.viewer.outline_empty");
+/// IDE Assets Catalog: search placeholder.
+pub const IDE_ASSETS_SEARCH: MessageKey = MessageKey::from_static("ide.assets.search");
+/// IDE Assets Catalog: filter All.
+pub const IDE_ASSETS_FILTER_ALL: MessageKey = MessageKey::from_static("ide.assets.filter_all");
+/// IDE Assets Catalog: filter Raster.
+pub const IDE_ASSETS_FILTER_RASTER: MessageKey =
+    MessageKey::from_static("ide.assets.filter_raster");
+/// IDE Assets Catalog: filter Vector.
+pub const IDE_ASSETS_FILTER_VECTOR: MessageKey =
+    MessageKey::from_static("ide.assets.filter_vector");
+/// IDE Assets Catalog: empty state.
+pub const IDE_ASSETS_EMPTY: MessageKey = MessageKey::from_static("ide.assets.empty");
+/// IDE Assets Catalog: copy relative path tooltip/label.
+pub const IDE_ASSETS_COPY_PATH: MessageKey = MessageKey::from_static("ide.assets.copy_path");
+/// IDE Diagrams Studio: render button label.
+pub const IDE_DIAGRAMS_RENDER: MessageKey = MessageKey::from_static("ide.diagrams.render");
+/// IDE Diagrams Studio: rendering status label.
+pub const IDE_DIAGRAMS_RENDERING: MessageKey =
+    MessageKey::from_static("ide.diagrams.rendering");
+/// IDE Diagrams Studio: save to assets button label.
+pub const IDE_DIAGRAMS_SAVE_ASSET: MessageKey =
+    MessageKey::from_static("ide.diagrams.save_asset");
+/// IDE Diagrams Studio: copy snippet button label.
+pub const IDE_DIAGRAMS_COPY_SNIPPET: MessageKey =
+    MessageKey::from_static("ide.diagrams.copy_snippet");
+/// IDE Diagrams Studio: copy diagram source code button label.
+pub const IDE_DIAGRAMS_COPY_CODE: MessageKey =
+    MessageKey::from_static("ide.diagrams.copy_code");
+/// IDE Diagrams Studio: empty preview hint.
+pub const IDE_DIAGRAMS_EMPTY_PREVIEW: MessageKey =
+    MessageKey::from_static("ide.diagrams.empty_preview");
+/// IDE Diagrams Studio: saved confirmation (`path`).
+pub const IDE_DIAGRAMS_SAVED_NOTE: MessageKey =
+    MessageKey::from_static("ide.diagrams.saved_note");
+/// IDE Diagrams Studio: create missing `assets/diagrams/` folder button label.
+pub const IDE_DIAGRAMS_CREATE_DIR: MessageKey =
+    MessageKey::from_static("ide.diagrams.create_dir");
+/// IDE Diagrams Studio: missing `assets/diagrams/` folder prompt.
+pub const IDE_DIAGRAMS_MISSING_DIR: MessageKey =
+    MessageKey::from_static("ide.diagrams.missing_dir");
+/// IDE Diagrams Studio: open draw.io tooltip/recommendation.
+pub const IDE_DIAGRAMS_DRAWIO_TIP: MessageKey =
+    MessageKey::from_static("ide.diagrams.drawio_tip");
+/// IDE Diagrams Studio: right-pane live preview tab label.
+pub const IDE_DIAGRAMS_TAB_PREVIEW: MessageKey =
+    MessageKey::from_static("ide.diagrams.tab_preview");
+/// IDE Diagrams Studio: right-pane saved diagrams folder tab label.
+pub const IDE_DIAGRAMS_TAB_SAVED: MessageKey =
+    MessageKey::from_static("ide.diagrams.tab_saved");
+/// Project Settings: Files and order heading.
+pub const PROJ_FILES_HEADING: MessageKey =
+    MessageKey::from_static("project_settings.files.heading");
+/// Project Settings: Files and order subtitle.
+pub const PROJ_FILES_SUBTITLE: MessageKey =
+    MessageKey::from_static("project_settings.files.subtitle");
+/// Project Settings: Add file button label.
+pub const PROJ_FILES_ADD_FILE: MessageKey =
+    MessageKey::from_static("project_settings.files.add_file");
+/// Project Settings: Pending reorder default title.
+pub const PROJ_FILES_PENDING_TITLE: MessageKey =
+    MessageKey::from_static("project_settings.files.pending_title");
+/// Project Settings: Pending reorder before-target title (`moved`, `target`).
+pub const PROJ_FILES_PENDING_BEFORE: MessageKey =
+    MessageKey::from_static("project_settings.files.pending_before");
+/// Project Settings: Pending reorder subtitle.
+pub const PROJ_FILES_PENDING_SUBTITLE: MessageKey =
+    MessageKey::from_static("project_settings.files.pending_subtitle");
+/// Project Settings: Apply order button label.
+pub const PROJ_FILES_APPLY_ORDER: MessageKey =
+    MessageKey::from_static("project_settings.files.apply_order");
+/// Project Settings: Cancel order button label.
+pub const PROJ_FILES_CANCEL: MessageKey =
+    MessageKey::from_static("project_settings.files.cancel");
+/// Project Settings: Files count (`count`).
+pub const PROJ_FILES_COUNT: MessageKey =
+    MessageKey::from_static("project_settings.files.count");
+/// Project Settings: Order badge (`pos`).
+pub const PROJ_FILES_POS: MessageKey =
+    MessageKey::from_static("project_settings.files.pos");
+/// Project Settings: Applied order notification subtitle.
+pub const PROJ_FILES_APPLIED_SUBTITLE: MessageKey =
+    MessageKey::from_static("project_settings.files.applied_subtitle");
+/// Project Settings: Undo order action label.
+pub const PROJ_FILES_UNDO: MessageKey =
+    MessageKey::from_static("project_settings.files.undo");
+/// Project Settings: Manual order card title.
+pub const PROJ_FILES_MANUAL_ORDER_TITLE: MessageKey =
+    MessageKey::from_static("project_settings.files.manual_order_title");
+/// Project Settings: Manual order card description.
+pub const PROJ_FILES_MANUAL_ORDER_DESC: MessageKey =
+    MessageKey::from_static("project_settings.files.manual_order_desc");
+/// Project Settings: Reset to alphabetical order button label.
+pub const PROJ_FILES_RESET_ALPHA: MessageKey =
+    MessageKey::from_static("project_settings.files.reset_alpha");
+/// Project Settings: Duplicate number warning title (`num`).
+pub const PROJ_FILES_DUP_TITLE: MessageKey =
+    MessageKey::from_static("project_settings.files.dup_title");
+/// Project Settings: Duplicate number warning description (`first`, `second`).
+pub const PROJ_FILES_DUP_DESC: MessageKey =
+    MessageKey::from_static("project_settings.files.dup_desc");
+/// Project Settings: View order action button label.
+pub const PROJ_FILES_VIEW_ORDER: MessageKey =
+    MessageKey::from_static("project_settings.files.view_order");
+/// Project Settings: Git uncommitted order change title.
+pub const PROJ_FILES_GIT_ORDER_TITLE: MessageKey =
+    MessageKey::from_static("project_settings.files.git_order_title");
+/// Project Settings: Git uncommitted order change description.
+pub const PROJ_FILES_GIT_ORDER_DESC: MessageKey =
+    MessageKey::from_static("project_settings.files.git_order_desc");

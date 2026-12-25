@@ -10,8 +10,8 @@ use folio_authoring::runtime::{FolioRuntimeHandle, RuntimeEvent};
 use folio_authoring::workspace::{TemplateRegistry, Workspace, WorkspaceWatcher};
 use folio_extensions::infrastructure::design_registry::DesignLibraryPackage;
 use folio_extensions::infrastructure::engine_registry::{
-    EngineInstallProgress, EngineRegistryPackage, EngineToolchainManifest, EngineToolchainSource,
-    ResolvedEngineToolchain, list_installed_engine_versions,
+    EngineInstallProgress, EngineRegistryPackage, EngineToolchainManifest,
+    ResolvedEngineToolchain,
 };
 use folio_extensions::infrastructure::icon_theme_registry::{
     InstalledIconThemeVariant, LoadedIconTheme, ZedIconThemeExtension,
@@ -23,8 +23,8 @@ use folio_kernel::{Diagnostic, DocumentId};
 use folio_settings::config::{
     AutoSaveMode, DockSide, FolioConfig,
 };
-use folio_settings::i18n::locales::keys;
-use folio_settings::i18n::{InMemoryCatalog, LocalizedMessage, Translator};
+use folio_settings::i18n::locales::{RustI18nCatalog, keys};
+use folio_settings::i18n::{LocalizedMessage, Translator};
 use folio_vcs::{BranchInfo, CommitDetail, GraphRow, RepoInsights, RepoStatus};
 use gpui_kit::base::StyledExt as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
@@ -48,8 +48,7 @@ use crate::agent::panel::AgentPanelState;
 use crate::authoring::PaneEditor;
 use crate::authoring::file_tree::FileTree;
 use crate::authoring::new_project_modal::{
-    EngineProjectChoice, NewProjectActions, NewProjectEngineCallbacks, NewProjectLabels,
-    NewProjectViewState, RequiredEngineStatus, render_new_project_modal,
+    NewProjectActions, NewProjectLabels, NewProjectViewState, render_new_project_page,
 };
 use crate::authoring::pane_tree::{DropPlacement, PaneId, PaneTab, PaneTree};
 use crate::authoring::pdf_studio::PdfStudioState;
@@ -89,6 +88,7 @@ pub(crate) enum HomeSection {
     #[default]
     Compose,
     Projects,
+    NewProject,
     Styles,
     Agents,
 }
@@ -102,7 +102,6 @@ pub struct FolioShell {
     pub(crate) diagnostics_filter: DiagnosticsFilter,
     pub(crate) diagnostics_active_file_only: bool,
     pub(crate) diagnostics_collapsed_files: std::collections::HashSet<String>,
-    pub(crate) new_project_open: bool,
     pub(crate) template_registry: TemplateRegistry,
     pub(crate) new_project_name_input: Entity<InputState>,
     pub(crate) new_project_parent_dir: PathBuf,
@@ -114,13 +113,52 @@ pub struct FolioShell {
     pub(crate) new_project_layout: folio_authoring::workspace::ProjectLayout,
     pub(crate) new_project_init_git: bool,
     pub(crate) new_project_error: Option<String>,
-    pub(crate) new_project_engine_dropdown: Option<String>,
+    pub(crate) new_project_preview_tree: Entity<gpui_kit::component::tree::TreeState>,
     pub(crate) terminal_open: bool,
     pub(crate) terminal_zoomed: bool,
     pub(crate) bottom_terminals: Vec<BottomTerminalTab>,
     pub(crate) active_bottom_terminal: usize,
     pub(crate) next_terminal_seq: usize,
     pub(crate) pdf_studio: PdfStudioState,
+    pub(crate) doc_viewer_open: bool,
+    pub(crate) doc_viewer_rail_outline: bool,
+    pub(crate) doc_viewer_rail_width: std::rc::Rc<std::cell::Cell<f32>>,
+    pub(crate) doc_viewer_active_page: usize,
+    pub(crate) doc_viewer_zoom_pct: u16,
+    pub(crate) doc_viewer_scroll: gpui_kit::gpui::UniformListScrollHandle,
+    pub(crate) assets_catalog_open: bool,
+    pub(crate) assets_format_filter: crate::authoring::views::editor_area::AssetsFormatFilter,
+    pub(crate) assets_filter_input: Entity<InputState>,
+    pub(crate) assets_filter: String,
+    pub(crate) _assets_filter_sub: Subscription,
+    pub(crate) assets_catalog_items: Vec<crate::authoring::views::editor_area::AssetCatalogItem>,
+    pub(crate) assets_thumb_cache: HashMap<PathBuf, Arc<gpui_kit::gpui::RenderImage>>,
+    pub(crate) assets_thumb_lru: std::collections::VecDeque<PathBuf>,
+    pub(crate) assets_thumb_loading: BTreeSet<PathBuf>,
+    pub(crate) assets_thumb_failed: BTreeSet<PathBuf>,
+    pub(crate) assets_image_cache: Entity<gpui_kit::gpui::RetainAllImageCache>,
+    pub(crate) assets_scroll: gpui_kit::gpui::UniformListScrollHandle,
+    pub(crate) diagrams_studio_open: bool,
+    pub(crate) diagrams_engine: crate::authoring::views::editor_area::DiagramKind,
+    pub(crate) diagrams_output_format: crate::authoring::views::editor_area::DiagramOutputFormat,
+    pub(crate) diagrams_source_input: Entity<EditorState>,
+    pub(crate) diagrams_filename_input: Entity<InputState>,
+    pub(crate) diagrams_preview_path: Option<PathBuf>,
+    pub(crate) diagrams_preview_dims: Option<(f32, f32)>,
+    pub(crate) diagrams_preview_bytes: Option<Vec<u8>>,
+    pub(crate) diagrams_zoom_pct: u16,
+    pub(crate) diagrams_right_tab: crate::authoring::views::editor_area::DiagramsRightTab,
+    pub(crate) diagrams_saved_preview_path: Option<PathBuf>,
+    pub(crate) diagrams_saved_preview_dims: Option<(f32, f32)>,
+    pub(crate) diagrams_saved_zoom_pct: u16,
+    pub(crate) project_settings_open: bool,
+    pub(crate) project_files_items: Vec<crate::authoring::views::editor_area::ProjectOrderFileItem>,
+    pub(crate) project_files_dirty: bool,
+    pub(crate) project_files_highlight: Option<String>,
+    pub(crate) project_files_pending_note: Option<String>,
+    pub(crate) diagrams_rendering: bool,
+    pub(crate) diagrams_error: Option<String>,
+    pub(crate) diagrams_status_note: Option<String>,
     pub(crate) agent_panel: AgentPanelState,
     pub(crate) agent_scroller: Entity<gpui_kit::component::message_scroller::MessageScrollerState>,
     pub(crate) agent_scroller_sync: (String, usize, usize),
@@ -138,6 +176,7 @@ pub struct FolioShell {
     pub(crate) agent_openrouter_key_input: Entity<InputState>,
     pub(crate) _agent_openrouter_key_sub: Subscription,
     pub(crate) agent_connection_status: Option<String>,
+    pub(crate) app_mcp: Option<folio_agent::infrastructure::app_mcp::AppMcpServerHandle>,
     pub(crate) acp_registry_filter_input: Entity<InputState>,
     pub(crate) _acp_filter_sub: Subscription,
     pub(crate) lsp_registry: Vec<LspRegistryPackage>,
@@ -290,6 +329,13 @@ pub struct FolioShell {
     pub(crate) home_selected_project: Option<PathBuf>,
     pub(crate) home_project_branches: Vec<BranchInfo>,
     pub(crate) home_whats_new_open: bool,
+    pub(crate) home_history_expanded_ws: BTreeSet<PathBuf>,
+    pub(crate) home_project_thumbs: HashMap<PathBuf, Option<Arc<Image>>>,
+    pub(crate) home_project_thumb_loading: BTreeSet<PathBuf>,
+    pub(crate) home_projects_filter_input: Entity<InputState>,
+    pub(crate) home_projects_filter: String,
+    pub(crate) _home_projects_filter_sub: Subscription,
+    pub(crate) project_snapshots: crate::shell::render::home::snapshots::ProjectSnapshotStore,
     pub(crate) onboarding_open: bool,
     pub(crate) onboarding_splash: bool,
     pub(crate) onboarding_splash_progress: f32,
@@ -307,8 +353,8 @@ pub struct FolioShell {
     pub(crate) palette_input: Entity<InputState>,
     pub(crate) palette_query: String,
     pub(crate) locale: UiLocale,
-    pub(crate) english_catalog: InMemoryCatalog,
-    pub(crate) active_catalog: InMemoryCatalog,
+    pub(crate) english_catalog: RustI18nCatalog,
+    pub(crate) active_catalog: RustI18nCatalog,
     pub(crate) workspace: Option<Workspace>,
     pub(crate) workspace_watcher: Option<WorkspaceWatcher>,
     #[allow(dead_code)]
@@ -481,4 +527,4 @@ impl FolioShell {
 }
 
 
-mod render;
+pub(crate) mod render;

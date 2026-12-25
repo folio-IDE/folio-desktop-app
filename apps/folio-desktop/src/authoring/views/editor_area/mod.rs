@@ -1,7 +1,17 @@
 //! Presentation views for the Authoring bounded context.
 
 
+mod assets_catalog;
+mod diagrams_studio;
+mod document_viewer;
 mod pdf_studio_host;
+mod project_settings;
+
+pub(crate) use self::assets_catalog::{
+    AssetCatalogItem, AssetsFormatFilter, scan_workspace_assets,
+};
+pub(crate) use self::diagrams_studio::{DiagramKind, DiagramOutputFormat, DiagramsRightTab};
+pub(crate) use self::project_settings::{ProjectOrderFileItem, has_uncommitted_order_change};
 use crate::authoring::pane_tree::PaneTab;
 use crate::authoring::preview::render_preview_pane;
 use crate::avatars::{AvatarEntry, normalize_email};
@@ -26,10 +36,28 @@ impl FolioShell {
     #[expect(clippy::too_many_lines)]
     pub(crate) fn render_editor_area(&self, window: &Window, cx: &mut Context<Self>) -> impl IntoElement {
         if self.settings_open {
-            return self.render_settings_view(cx).into_any_element();
+            return crate::shell::render::home::motion::section_fade_in(
+                "ide-view-settings",
+                self.render_settings_view(cx),
+            );
+        }
+        if self.assets_catalog_open {
+            return self.render_assets_catalog(window, cx);
+        }
+        if self.project_settings_open {
+            return self.render_project_settings(window, cx);
+        }
+        if self.diagrams_studio_open {
+            return self.render_diagrams_studio(window, cx);
+        }
+        if self.doc_viewer_open {
+            return self.render_document_viewer(window, cx);
         }
         if self.pdf_studio.open {
-            return self.render_pdf_studio_host(window, cx);
+            return crate::shell::render::home::motion::section_fade_in(
+                "ide-view-pdf-studio",
+                self.render_pdf_studio_host(window, cx),
+            );
         }
         if let Some(detail) = self.selected_commit.clone() {
             let large_diff_warning = match &self.commit_diff_status {

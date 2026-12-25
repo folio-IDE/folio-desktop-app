@@ -14,11 +14,13 @@ use gpui_kit::component::hover_card::HoverCard;
 use gpui_kit::component::message::{
     Message, MessageAlignment, MessageContent, MessageFooter, MessageHeader,
 };
+use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::shimmer::ShimmerText;
 use gpui_kit::component::skeleton::Skeleton;
 use gpui_kit::component::spinner::Spinner;
 use gpui_kit::component::text::TextView;
 use gpui_kit::component::{ActiveTheme as _, Icon, IconName, Sizable as _};
+use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     Anchor, App, ElementId, FontWeight, InteractiveElement as _, IntoElement, ParentElement as _,
     SharedString, StatefulInteractiveElement as _, Styled as _, div, px,
@@ -88,7 +90,6 @@ pub(super) fn render_chat_entry(
                     div()
                         .w_full()
                         .min_w_0()
-                        .text_xs()
                         .text_color(cx.theme().foreground)
                         .child(text.clone()),
                 );
@@ -166,7 +167,7 @@ pub(super) fn render_chat_entry(
             let body = Bubble::new()
                 .with_variant(BubbleVariant::Ghost)
                 .w_full()
-                .child(div().w_full().min_w_0().text_xs().child(md_view));
+                .child(div().w_full().min_w_0().child(md_view));
             let footer = MessageFooter::new()
                 .content_inset(false)
                 .child(
@@ -191,45 +192,67 @@ pub(super) fn render_chat_entry(
         AgentChatEntry::Thought { text, collapsed } => {
             let cb = Rc::clone(on_toggle_expand);
             let line_count = text.lines().count().max(1);
+            let header = div()
+                .w_full()
+                .h_flex()
+                .items_center()
+                .justify_between()
+                .gap_2()
+                .child(
+                    div()
+                        .h_flex()
+                        .items_center()
+                        .gap_1p5()
+                        .text_xs()
+                        .text_color(cx.theme().muted_foreground)
+                        .child(Icon::new(LucideIcon::Sparkles).xsmall())
+                        .child(format!("Thought · {line_count} lines")),
+                )
+                .child(
+                    Icon::new(if *collapsed {
+                        IconName::ChevronRight
+                    } else {
+                        IconName::ChevronDown
+                    })
+                    .xsmall()
+                    .text_color(cx.theme().muted_foreground),
+                );
+
             div()
                 .id(ElementId::Name(format!("agent-msg-{idx}").into()))
                 .w_full()
                 .v_flex()
-                .gap_1()
-                .py_0p5()
+                .gap_1p5()
+                .px_2()
+                .py_1()
+                .rounded(cx.theme().radius)
+                .when(!*collapsed, |el| {
+                    el.border_1()
+                        .border_color(cx.theme().border.opacity(0.6))
+                        .bg(cx.theme().background.opacity(0.4))
+                })
+                .hover(|s| s.bg(cx.theme().list_hover))
                 .cursor_pointer()
                 .on_click(move |_, win, app| cb(idx, win, app))
-                .child(
-                    div()
-                        .w_full()
-                        .h_flex()
-                        .items_center()
-                        .justify_between()
-                        .child(
-                            div()
-                                .h_flex()
-                                .items_center()
-                                .gap_1p5()
-                                .text_xs()
-                                .text_color(cx.theme().muted_foreground)
-                                .child(Icon::new(LucideIcon::Sparkles).xsmall())
-                                .child(format!("Thought · {line_count} line(s)")),
-                        )
-                        .child(
-                            Icon::new(if *collapsed {
-                                IconName::ChevronRight
-                            } else {
-                                IconName::ChevronDown
-                            })
-                            .xsmall()
-                            .text_color(cx.theme().muted_foreground),
-                        ),
-                )
+                .child(header)
                 .children((!*collapsed).then(|| {
                     div()
+                        .id(ElementId::Name(format!("agent-thought-body-{idx}").into()))
+                        .w_full()
+                        .max_h(px(220.0))
+                        .overflow_y_scrollbar()
+                        .pt_1()
+                        .border_t_1()
+                        .border_color(cx.theme().border.opacity(0.5))
                         .text_xs()
                         .text_color(cx.theme().muted_foreground)
-                        .child(text.clone())
+                        .child(
+                            TextView::markdown(
+                                ElementId::Name(format!("agent-thought-md-{idx}").into()),
+                                SharedString::from(text.clone()),
+                            )
+                            .selectable(true),
+                        )
                 }))
                 .into_any_element()
         }
@@ -242,33 +265,104 @@ pub(super) fn render_chat_entry(
             diff,
             ..
         } => {
-            let (status_label, status_color) = match ok {
-                None => ("Running", cx.theme().primary),
-                Some(true) => ("Done", cx.theme().success),
-                Some(false) => ("Error", cx.theme().danger),
+            let status_icon: gpui_kit::AnyElement = match ok {
+                None => Spinner::new()
+                    .xsmall()
+                    .color(cx.theme().primary)
+                    .into_any_element(),
+                Some(true) => Icon::new(tool_action_icon(name, diff.is_some()))
+                    .xsmall()
+                    .text_color(cx.theme().muted_foreground)
+                    .into_any_element(),
+                Some(false) => Icon::new(LucideIcon::TriangleAlert)
+                    .xsmall()
+                    .text_color(cx.theme().danger)
+                    .into_any_element(),
+            };
+            let display_detail = if summary.is_empty() {
+                name.clone()
+            } else {
+                summary.clone()
+            };
+            let is_multiline = display_detail.contains('\n');
+            let first_line = display_detail
+                .lines()
+                .map(str::trim)
+                .find(|l| !l.is_empty())
+                .unwrap_or("Command")
+                .to_owned();
+            let status_el: gpui_kit::AnyElement = match ok {
+                None => ShimmerText::new("Running")
+                    .id(ElementId::Name(format!("agent-tool-run-{idx}").into()))
+                    .text_xs()
+                    .into_any_element(),
+                Some(true) => div().into_any_element(),
+                Some(false) => div()
+                    .text_xs()
+                    .text_color(cx.theme().danger)
+                    .child("Error")
+                    .into_any_element(),
             };
             let expand_cb = Rc::clone(on_toggle_expand);
+            let copy_cb = Rc::clone(on_copy);
+            let detail_for_copy = display_detail.clone();
+            let diff_stats = diff.as_ref().map(|(_, before, after)| {
+                let b_lines = before.lines().count();
+                let a_lines = after.lines().count();
+                let added = a_lines.saturating_sub(b_lines);
+                let removed = b_lines.saturating_sub(a_lines);
+                format!("+{added} -{removed}")
+            });
             let diff_btn = diff.clone().map(|(rel, before, after)| {
                 let cb = Rc::clone(on_open_diff);
                 Button::new(ElementId::Name(format!("agent-diff-{idx}").into()))
                     .ghost()
                     .xsmall()
+                    .icon(LucideIcon::FileDiff)
                     .label("Diff")
                     .on_click(move |_, win, app| {
                         cb(rel.clone(), before.clone(), after.clone(), win, app);
                     })
             });
+            let copy_btn = is_multiline.then(|| {
+                Button::new(ElementId::Name(format!("agent-tool-copy-{idx}").into()))
+                    .ghost()
+                    .xsmall()
+                    .icon(LucideIcon::Copy)
+                    .tooltip("Copy script")
+                    .on_click(move |_, win, app| {
+                        copy_cb(detail_for_copy.clone(), win, app);
+                    })
+            });
+            let code_lang = if first_line.contains("python") {
+                "python"
+            } else {
+                "bash"
+            };
+            let code_md = is_multiline
+                .then(|| format!("```{code_lang}\n{}\n```", display_detail.trim()));
             div()
                 .id(ElementId::Name(format!("agent-msg-{idx}").into()))
                 .w_full()
                 .v_flex()
-                .gap_1()
-                .px_2p5()
-                .py_1p5()
+                .gap_1p5()
+                .px_2()
+                .py_1()
+                .when(is_multiline, |el| {
+                    el.py_1p5()
+                        .border_1()
+                        .border_color(cx.theme().border.opacity(0.6))
+                        .bg(cx.theme().background.opacity(0.5))
+                })
                 .rounded(cx.theme().radius)
-                .border_1()
-                .border_color(cx.theme().border)
-                .bg(cx.theme().background)
+                .when(!is_multiline && (ok.is_none() || *expanded), |el| {
+                    el.border_1().border_color(if ok.is_none() {
+                        cx.theme().primary.opacity(0.35)
+                    } else {
+                        cx.theme().border.opacity(0.6)
+                    })
+                })
+                .hover(|s| s.bg(cx.theme().list_hover))
                 .cursor_pointer()
                 .on_click(move |_, win, app| expand_cb(idx, win, app))
                 .child(
@@ -285,31 +379,70 @@ pub(super) fn render_chat_entry(
                                 .gap_1p5()
                                 .min_w_0()
                                 .flex_1()
+                                .overflow_hidden()
                                 .text_xs()
-                                .text_color(cx.theme().foreground)
-                                .child(div().size(px(6.0)).rounded_full().bg(status_color))
-                                .child(div().truncate().child(if summary.is_empty() {
-                                    name.clone()
+                                .text_color(if *ok == Some(false) {
+                                    cx.theme().danger
                                 } else {
-                                    format!("{name} · {summary}")
+                                    cx.theme().muted_foreground
+                                })
+                                .child(div().flex_shrink_0().child(status_icon))
+                                .child(div().flex_1().min_w_0().truncate().child(if is_multiline {
+                                    first_line
+                                } else {
+                                    display_detail
                                 })),
                         )
                         .child(
                             div()
+                                .flex_shrink_0()
                                 .h_flex()
                                 .items_center()
                                 .gap_1()
+                                .when_some(diff_stats, |el, stats| {
+                                    el.child(
+                                        div()
+                                            .text_xs()
+                                            .text_color(cx.theme().muted_foreground)
+                                            .child(stats),
+                                    )
+                                })
                                 .children(diff_btn)
-                                .child(
-                                    div().text_xs().text_color(status_color).child(status_label),
-                                ),
+                                .children(copy_btn)
+                                .when(ok.is_none() || *ok == Some(false), |el| {
+                                    el.child(status_el)
+                                }),
                         ),
                 )
+                .when_some(code_md, |el, md| {
+                    el.child(
+                        div()
+                            .id(ElementId::Name(format!("agent-tool-code-{idx}").into()))
+                            .w_full()
+                            .max_h(px(220.0))
+                            .overflow_y_scrollbar()
+                            .p_2()
+                            .rounded(cx.theme().radius)
+                            .bg(cx.theme().secondary.opacity(0.35))
+                            .text_xs()
+                            .child(
+                                TextView::markdown(
+                                    ElementId::Name(format!("agent-tool-code-md-{idx}").into()),
+                                    SharedString::from(md),
+                                )
+                                .selectable(true),
+                            ),
+                    )
+                })
                 .children((*expanded && !output.is_empty()).then(|| {
                     div()
+                        .id(ElementId::Name(format!("agent-tool-out-{idx}").into()))
+                        .w_full()
+                        .max_h(px(180.0))
+                        .overflow_y_scrollbar()
                         .pt_1()
                         .border_t_1()
-                        .border_color(cx.theme().border)
+                        .border_color(cx.theme().border.opacity(0.5))
                         .text_xs()
                         .text_color(cx.theme().muted_foreground)
                         .child(output.clone())
@@ -438,5 +571,39 @@ pub(super) fn render_running_indicator(
                 )
                 .child(Skeleton::new().w_3_5().h(px(10.0)).rounded(cx.theme().radius))
         }))
+}
+
+fn tool_action_icon(name: &str, has_diff: bool) -> LucideIcon {
+    if has_diff {
+        return LucideIcon::FileDiff;
+    }
+    match name {
+        "folio_compile_and_preview" | "folio_export_pdf" => LucideIcon::Eye,
+        "folio_switch_view" => LucideIcon::PanelLeft,
+        "folio_set_theme" | "folio_list_themes_and_fonts" => LucideIcon::Palette,
+        "folio_get_app_guide" => LucideIcon::BookOpen,
+        "folio_git_status" | "folio_git_diff" | "folio_git_checkout_branch" => {
+            LucideIcon::GitBranch
+        }
+        "folio_get_diagnostics" => LucideIcon::TriangleAlert,
+        _ => {
+            let lower = name.to_ascii_lowercase();
+            if lower.contains("search") || lower.contains("grep") || lower.contains("find") {
+                LucideIcon::Search
+            } else if lower.contains("compile")
+                || lower.contains("run")
+                || lower.contains("cmd")
+                || lower.contains("bash")
+                || lower.contains("sh")
+                || lower.contains("cargo")
+                || lower.contains("typst")
+                || lower.contains("terminal")
+            {
+                LucideIcon::Terminal
+            } else {
+                LucideIcon::FileText
+            }
+        }
+    }
 }
 

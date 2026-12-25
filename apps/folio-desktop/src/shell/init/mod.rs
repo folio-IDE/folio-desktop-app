@@ -163,6 +163,7 @@ impl FolioShell {
             diagrams_preview_path: None,
             diagrams_preview_dims: None,
             diagrams_preview_bytes: None,
+            diagrams_zoom_pct: 100,
             diagrams_rendering: false,
             diagrams_error: None,
             diagrams_status_note: None,

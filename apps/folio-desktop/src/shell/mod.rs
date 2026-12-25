@@ -147,6 +147,7 @@ pub struct FolioShell {
     pub(crate) diagrams_preview_path: Option<PathBuf>,
     pub(crate) diagrams_preview_dims: Option<(f32, f32)>,
     pub(crate) diagrams_preview_bytes: Option<Vec<u8>>,
+    pub(crate) diagrams_zoom_pct: u16,
     pub(crate) diagrams_rendering: bool,
     pub(crate) diagrams_error: Option<String>,
     pub(crate) diagrams_status_note: Option<String>,

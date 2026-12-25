@@ -214,6 +214,7 @@ impl FolioShell {
                         shell.diagrams_preview_path = Some(path);
                         shell.diagrams_preview_dims = dims;
                         shell.diagrams_preview_bytes = Some(bytes);
+                        shell.diagrams_zoom_pct = compute_fit_zoom_pct(dims, 720.0, 560.0);
                         shell.diagrams_error = None;
                     }
                     Err(err) => {
@@ -483,29 +484,35 @@ impl FolioShell {
                 )
                 .into_any_element()
         } else if let Some(ref path) = self.diagrams_preview_path {
-            let (disp_w, disp_h) = fit_diagram_box(self.diagrams_preview_dims, 640.0, 520.0);
+            let zoom_pct = self.diagrams_zoom_pct.clamp(25, 300);
+            let (disp_w, disp_h) = scaled_diagram_box(self.diagrams_preview_dims, zoom_pct);
             div()
                 .id("diagrams-preview-scroll")
                 .size_full()
-                .overflow_y_scrollbar()
-                .p_6()
-                .flex()
-                .items_center()
-                .justify_center()
+                .overflow_scrollbar()
                 .child(
                     div()
-                        .p_4()
-                        .rounded(cx.theme().radius_lg)
-                        .border_1()
-                        .border_color(cx.theme().border)
-                        .bg(gpui_kit::gpui::rgb(0x00FF_FFFF))
-                        .shadow_sm()
-                        .overflow_hidden()
+                        .min_w_full()
+                        .min_h_full()
+                        .p_6()
+                        .flex()
+                        .items_center()
+                        .justify_center()
                         .child(
-                            img(path.clone())
-                                .w(px(disp_w))
-                                .h(px(disp_h))
-                                .object_fit(ObjectFit::Contain),
+                            div()
+                                .p_4()
+                                .rounded(cx.theme().radius_lg)
+                                .border_1()
+                                .border_color(cx.theme().border)
+                                .bg(gpui_kit::gpui::rgb(0x00FF_FFFF))
+                                .shadow_sm()
+                                .overflow_hidden()
+                                .child(
+                                    img(path.clone())
+                                        .w(px(disp_w))
+                                        .h(px(disp_h))
+                                        .object_fit(ObjectFit::Contain),
+                                ),
                         ),
                 )
                 .into_any_element()
@@ -522,33 +529,108 @@ impl FolioShell {
                 .into_any_element()
         };
 
+        let zoom_pct = self.diagrams_zoom_pct.clamp(25, 300);
+        let has_preview = self.diagrams_preview_path.is_some();
+
         div()
             .size_full()
             .bg(cx.theme().muted)
             .v_flex()
-            .children(self.diagrams_status_note.as_ref().map(|note| {
+            .child(
                 div()
                     .w_full()
-                    .px_4()
+                    .px_3()
                     .py_1p5()
                     .border_b_1()
                     .border_color(cx.theme().border)
                     .bg(cx.theme().background)
                     .h_flex()
                     .items_center()
+                    .justify_between()
                     .gap_2()
                     .child(
-                        Icon::new(LucideIcon::Check)
-                            .xsmall()
-                            .text_color(cx.theme().success),
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .h_flex()
+                            .items_center()
+                            .gap_2()
+                            .children(self.diagrams_status_note.as_ref().map(|note| {
+                                div()
+                                    .h_flex()
+                                    .items_center()
+                                    .gap_1p5()
+                                    .child(
+                                        Icon::new(LucideIcon::Check)
+                                            .xsmall()
+                                            .text_color(cx.theme().success),
+                                    )
+                                    .child(
+                                        div()
+                                            .text_xs()
+                                            .text_color(cx.theme().foreground)
+                                            .truncate()
+                                            .child(SharedString::from(note.clone())),
+                                    )
+                            })),
                     )
                     .child(
                         div()
-                            .text_xs()
-                            .text_color(cx.theme().foreground)
-                            .child(SharedString::from(note.clone())),
-                    )
-            }))
+                            .h_flex()
+                            .items_center()
+                            .gap_1()
+                            .child(
+                                Button::new("diagrams-zoom-out")
+                                    .ghost()
+                                    .xsmall()
+                                    .disabled(!has_preview || zoom_pct <= 25)
+                                    .icon(LucideIcon::Minus)
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        this.diagrams_zoom_pct =
+                                            this.diagrams_zoom_pct.saturating_sub(15).max(25);
+                                        cx.notify();
+                                    })),
+                            )
+                            .child(
+                                Button::new("diagrams-zoom-reset")
+                                    .ghost()
+                                    .xsmall()
+                                    .disabled(!has_preview)
+                                    .label(format!("{zoom_pct}%"))
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        this.diagrams_zoom_pct = 100;
+                                        cx.notify();
+                                    })),
+                            )
+                            .child(
+                                Button::new("diagrams-zoom-in")
+                                    .ghost()
+                                    .xsmall()
+                                    .disabled(!has_preview || zoom_pct >= 300)
+                                    .icon(LucideIcon::Plus)
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        this.diagrams_zoom_pct =
+                                            (this.diagrams_zoom_pct + 15).min(300);
+                                        cx.notify();
+                                    })),
+                            )
+                            .child(
+                                Button::new("diagrams-zoom-fit")
+                                    .ghost()
+                                    .xsmall()
+                                    .disabled(!has_preview)
+                                    .icon(LucideIcon::Maximize2)
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        this.diagrams_zoom_pct = compute_fit_zoom_pct(
+                                            this.diagrams_preview_dims,
+                                            720.0,
+                                            560.0,
+                                        );
+                                        cx.notify();
+                                    })),
+                            ),
+                    ),
+            )
             .child(div().flex_1().min_h_0().w_full().child(body))
     }
 }
@@ -581,12 +663,24 @@ fn detect_diagram_dimensions(
         .map(|d| (d.width as f32, d.height as f32))
 }
 
-fn fit_diagram_box(dims: Option<(f32, f32)>, max_w: f32, max_h: f32) -> (f32, f32) {
+#[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+fn compute_fit_zoom_pct(dims: Option<(f32, f32)>, max_w: f32, max_h: f32) -> u16 {
     let Some((w, h)) = dims.filter(|(w, h)| *w > 0.0 && *h > 0.0) else {
-        return (max_w, max_h * 0.8);
+        return 100;
     };
-    let scale = (max_w / w).min(max_h / h).min(1.5);
-    ((w * scale).round().max(120.0), (h * scale).round().max(80.0))
+    let scale = (max_w / w).min(max_h / h).clamp(0.25, 1.5);
+    ((scale * 100.0).round() as u16).clamp(25, 300)
+}
+
+fn scaled_diagram_box(dims: Option<(f32, f32)>, zoom_pct: u16) -> (f32, f32) {
+    let factor = f32::from(zoom_pct.clamp(25, 300)) / 100.0;
+    let (base_w, base_h) = dims
+        .filter(|(w, h)| *w > 0.0 && *h > 0.0)
+        .unwrap_or((680.0, 480.0));
+    (
+        (base_w * factor).round().max(120.0),
+        (base_h * factor).round().max(80.0),
+    )
 }
 
 fn sanitize_diagram_stem(raw: &str) -> String {

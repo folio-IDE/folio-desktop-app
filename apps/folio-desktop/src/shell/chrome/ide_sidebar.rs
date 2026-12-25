@@ -265,7 +265,7 @@ impl FolioShell {
             .border_color(cx.theme().border.opacity(0.6))
             .v_flex()
             .gap_0p5()
-            .child(render_ide_nav_row(
+            .child(render_ide_toggle_row(
                 "ide-footer-issues",
                 Icon::new(LucideIcon::TriangleAlert),
                 self.t(&LocalizedMessage::new(keys::IDE_SIDEBAR_ISSUES)),
@@ -274,7 +274,7 @@ impl FolioShell {
                 cx.listener(Self::toggle_diagnostics),
                 cx,
             ))
-            .child(render_ide_nav_row(
+            .child(render_ide_toggle_row(
                 "ide-footer-agent",
                 Icon::new(LucideIcon::Bot),
                 self.t(&LocalizedMessage::new(keys::IDE_SIDEBAR_AGENT)),
@@ -314,6 +314,76 @@ impl FolioShell {
         }
         exists
     }
+}
+
+fn render_ide_toggle_row(
+    id: &'static str,
+    icon: Icon,
+    label: SharedString,
+    count: Option<usize>,
+    active: bool,
+    on_click: impl Fn(&gpui_kit::ClickEvent, &mut gpui_kit::Window, &mut gpui_kit::App) + 'static,
+    cx: &gpui_kit::App,
+) -> impl IntoElement {
+    ListItem::new(id)
+        .rounded(cx.theme().radius)
+        .px_2()
+        .py_1()
+        .on_click(on_click)
+        .child(
+            div()
+                .w_full()
+                .h_flex()
+                .items_center()
+                .justify_between()
+                .gap_2()
+                .child(
+                    div()
+                        .h_flex()
+                        .items_center()
+                        .gap_2()
+                        .min_w_0()
+                        .flex_1()
+                        .child(
+                            icon.xsmall().text_color(if active {
+                                cx.theme().foreground
+                            } else {
+                                cx.theme().muted_foreground
+                            }),
+                        )
+                        .child(
+                            div()
+                                .text_sm()
+                                .when(active, |el| el.font_weight(FontWeight::MEDIUM))
+                                .text_color(if active {
+                                    cx.theme().foreground
+                                } else {
+                                    cx.theme().muted_foreground
+                                })
+                                .truncate()
+                                .child(label),
+                        ),
+                )
+                .child(
+                    div()
+                        .h_flex()
+                        .items_center()
+                        .gap_1p5()
+                        .children(count.map(|n| {
+                            div()
+                                .text_xs()
+                                .text_color(cx.theme().muted_foreground)
+                                .child(n.to_string())
+                        }))
+                        .children(active.then(|| {
+                            div()
+                                .w(px(6.0))
+                                .h(px(6.0))
+                                .rounded_full()
+                                .bg(cx.theme().primary)
+                        })),
+                ),
+        )
 }
 
 fn render_ide_nav_row(
@@ -375,8 +445,8 @@ fn render_ide_nav_row(
 }
 
 fn count_diagram_files(root: &Path) -> usize {
-    let assets_dir = root.join("assets");
-    std::fs::read_dir(&assets_dir).map_or(0, |entries| {
+    let diagrams_dir = root.join("assets").join("diagrams");
+    std::fs::read_dir(&diagrams_dir).map_or(0, |entries| {
         entries
             .flatten()
             .filter(|e| {
@@ -384,7 +454,12 @@ fn count_diagram_files(root: &Path) -> usize {
                 p.is_file()
                     && p.extension()
                         .and_then(|s| s.to_str())
-                        .is_some_and(|ext| matches!(ext, "mmd" | "d2" | "puml" | "svg"))
+                        .is_some_and(|ext| {
+                            matches!(
+                                ext.to_ascii_lowercase().as_str(),
+                                "svg" | "png" | "drawio" | "jpg" | "jpeg" | "webp"
+                            )
+                        })
             })
             .count()
     })

@@ -249,6 +249,12 @@ impl Render for FolioShell {
                 Self::render_explorer_context_menu(path.clone(), *is_dir, *pos, cx)
                     .into_any_element()
             });
+        let delete_confirm_modal = match &self.explorer_prompt {
+            Some(crate::shell::ExplorerPromptKind::DeleteConfirm { target, is_dir }) => {
+                Some(self.render_delete_confirm_modal(target, *is_dir, cx).into_any_element())
+            }
+            _ => None,
+        };
         let center = workspace;
 
         let font_picker_modal = self.font_picker_target.map(|target| {
@@ -415,6 +421,7 @@ impl Render for FolioShell {
             .children(app_menu)
             .children(project_switcher)
             .children(explorer_context_menu)
+            .children(delete_confirm_modal)
             .children(palette)
             .children(branch_switcher)
             .children(workspace_trust_modal)

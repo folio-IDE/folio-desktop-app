@@ -106,6 +106,130 @@ impl FolioShell {
     }
 
     #[expect(clippy::too_many_lines)]
+    pub(crate) fn render_delete_confirm_modal(
+        &self,
+        target: &std::path::Path,
+        is_dir: bool,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
+        let name = target
+            .file_name()
+            .map_or_else(|| target.display().to_string(), |n| n.to_string_lossy().into_owned());
+        let confirm_msg = if is_dir {
+            let count = self
+                .workspace
+                .as_ref()
+                .and_then(|ws| std::fs::read_dir(ws.root().join(target)).ok())
+                .map_or(0, Iterator::count);
+            self.t(
+                &LocalizedMessage::new(keys::EXPLORER_DELETE_FOLDER_MSG)
+                    .with_arg("name", name)
+                    .with_arg("count", i64::try_from(count).unwrap_or(i64::MAX)),
+            )
+        } else {
+            self.t(&LocalizedMessage::new(keys::EXPLORER_DELETE_FILE_MSG).with_arg("name", name))
+        };
+        let skip_lbl = self.t(&LocalizedMessage::new(keys::EXPLORER_DELETE_SKIP_CONFIRM));
+        let cancel_lbl = self.t(&LocalizedMessage::new(keys::EXPLORER_CANCEL_BTN));
+        let delete_lbl = self.t(&LocalizedMessage::new(keys::EXPLORER_DELETE_BTN));
+
+        div()
+            .id("explorer-delete-modal-backdrop")
+            .absolute()
+            .inset_0()
+            .bg(gpui_kit::gpui::black().opacity(0.45))
+            .flex()
+            .items_center()
+            .justify_center()
+            .on_click(cx.listener(|this, _, _, cx| {
+                this.explorer_delete_skip_confirm = false;
+                this.cancel_explorer_prompt(cx);
+            }))
+            .child(
+                div()
+                    .id("explorer-delete-modal-card")
+                    .w(px(380.0))
+                    .p_5()
+                    .rounded(cx.theme().radius_lg)
+                    .border_1()
+                    .border_color(cx.theme().border)
+                    .bg(cx.theme().background)
+                    .shadow_lg()
+                    .v_flex()
+                    .gap_4()
+                    .on_mouse_down(gpui_kit::MouseButton::Left, |_, _, cx| {
+                        cx.stop_propagation();
+                    })
+                    .child(
+                        div()
+                            .h_flex()
+                            .items_start()
+                            .gap_3()
+                            .child(
+                                div()
+                                    .w(px(34.0))
+                                    .h(px(34.0))
+                                    .flex_shrink_0()
+                                    .rounded_full()
+                                    .bg(cx.theme().danger.opacity(0.14))
+                                    .flex()
+                                    .items_center()
+                                    .justify_center()
+                                    .child(
+                                        Icon::new(LucideIcon::Trash)
+                                            .small()
+                                            .text_color(cx.theme().danger),
+                                    ),
+                            )
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .text_sm()
+                                    .font_weight(FontWeight::MEDIUM)
+                                    .text_color(cx.theme().foreground)
+                                    .child(confirm_msg),
+                            ),
+                    )
+                    .child(
+                        Checkbox::new("explorer-delete-skip-confirm")
+                            .checked(self.explorer_delete_skip_confirm)
+                            .label(skip_lbl)
+                            .on_click(cx.listener(|this, checked: &bool, _, cx| {
+                                this.explorer_delete_skip_confirm = *checked;
+                                cx.notify();
+                            })),
+                    )
+                    .child(
+                        div()
+                            .h_flex()
+                            .justify_end()
+                            .gap_2()
+                            .child(
+                                Button::new("explorer-delete-cancel")
+                                    .ghost()
+                                    .small()
+                                    .label(cancel_lbl)
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        this.explorer_delete_skip_confirm = false;
+                                        this.cancel_explorer_prompt(cx);
+                                    })),
+                            )
+                            .child(
+                                Button::new("explorer-delete-confirm")
+                                    .danger()
+                                    .small()
+                                    .label(delete_lbl)
+                                    .on_click(cx.listener(|this, _, win, cx| {
+                                        this.confirm_explorer_prompt(win, cx);
+                                    })),
+                            ),
+                    ),
+            )
+    }
+
+    #[expect(dead_code)]
+    #[expect(clippy::too_many_lines)]
     pub(crate) fn render_explorer_prompt_bar(
         &self,
         prompt: &ExplorerPromptKind,

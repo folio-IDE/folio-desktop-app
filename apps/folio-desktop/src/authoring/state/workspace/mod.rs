@@ -237,6 +237,11 @@ impl FolioShell {
         cx: &mut Context<Self>,
     ) {
         self.project_switcher_open = false;
+        if !path.exists() && !in_new_window {
+            self.open_missing_project_dialog(path.to_path_buf(), window, cx);
+            cx.notify();
+            return;
+        }
         if in_new_window {
             crate::open_folio_window(Some(path.to_path_buf()), cx);
         } else {

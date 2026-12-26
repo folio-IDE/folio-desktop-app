@@ -913,6 +913,84 @@ pub const HOME_PROJECTS_STATUS_COMPLIANT: MessageKey =
 /// Home Projects: non-compliant badge.
 pub const HOME_PROJECTS_STATUS_NEEDS_ADAPTATION: MessageKey =
     MessageKey::from_static("home.projects.status.needs_adaptation");
+/// Home Projects: subtitle under heading.
+pub const HOME_PROJECTS_SUBTITLE: MessageKey =
+    MessageKey::from_static("home.projects.subtitle");
+/// Home Projects empty state: lead text.
+pub const HOME_PROJECTS_EMPTY_LEAD: MessageKey =
+    MessageKey::from_static("home.projects.empty.lead");
+/// Home Projects empty state: ask for document title.
+pub const HOME_PROJECTS_EMPTY_ASK_TITLE: MessageKey =
+    MessageKey::from_static("home.projects.empty.ask_title");
+/// Home Projects empty state: ask for document subtitle.
+pub const HOME_PROJECTS_EMPTY_ASK_DESC: MessageKey =
+    MessageKey::from_static("home.projects.empty.ask_desc");
+/// Home Projects empty state: create project title.
+pub const HOME_PROJECTS_EMPTY_CREATE_TITLE: MessageKey =
+    MessageKey::from_static("home.projects.empty.create_title");
+/// Home Projects empty state: create project subtitle.
+pub const HOME_PROJECTS_EMPTY_CREATE_DESC: MessageKey =
+    MessageKey::from_static("home.projects.empty.create_desc");
+/// Home Projects empty state: open project title.
+pub const HOME_PROJECTS_EMPTY_OPEN_TITLE: MessageKey =
+    MessageKey::from_static("home.projects.empty.open_title");
+/// Home Projects empty state: open project subtitle.
+pub const HOME_PROJECTS_EMPTY_OPEN_DESC: MessageKey =
+    MessageKey::from_static("home.projects.empty.open_desc");
+/// Home Projects empty state: adapt folder title.
+pub const HOME_PROJECTS_EMPTY_ADAPT_TITLE: MessageKey =
+    MessageKey::from_static("home.projects.empty.adapt_title");
+/// Home Projects empty state: adapt folder subtitle.
+pub const HOME_PROJECTS_EMPTY_ADAPT_DESC: MessageKey =
+    MessageKey::from_static("home.projects.empty.adapt_desc");
+/// Home Projects row: not found badge.
+pub const HOME_PROJECTS_ROW_NOT_FOUND: MessageKey =
+    MessageKey::from_static("home.projects.row.not_found");
+/// Home Projects row: locate button.
+pub const HOME_PROJECTS_ROW_LOCATE: MessageKey =
+    MessageKey::from_static("home.projects.row.locate");
+/// Home Projects row: remove from recents button.
+pub const HOME_PROJECTS_ROW_REMOVE_RECENT: MessageKey =
+    MessageKey::from_static("home.projects.row.remove_recent");
+/// Missing project dialog: title (`name`).
+pub const HOME_PROJECTS_MISSING_TITLE: MessageKey =
+    MessageKey::from_static("home.projects.missing.title");
+/// Missing project dialog: description (`path`).
+pub const HOME_PROJECTS_MISSING_DESC: MessageKey =
+    MessageKey::from_static("home.projects.missing.desc");
+/// Missing project dialog: locate folder button.
+pub const HOME_PROJECTS_MISSING_LOCATE_BTN: MessageKey =
+    MessageKey::from_static("home.projects.missing.locate_btn");
+/// Recent removed notification: title (`name`).
+pub const HOME_PROJECTS_REMOVED_TITLE: MessageKey =
+    MessageKey::from_static("home.projects.removed.title");
+/// Recent removed notification: description (`path`).
+pub const HOME_PROJECTS_REMOVED_DESC: MessageKey =
+    MessageKey::from_static("home.projects.removed.desc");
+/// Recent removed notification: undo button.
+pub const HOME_PROJECTS_REMOVED_UNDO: MessageKey =
+    MessageKey::from_static("home.projects.removed.undo");
+/// Relocated project notification: title (`name`, `path`).
+pub const HOME_PROJECTS_RELOCATED_TITLE: MessageKey =
+    MessageKey::from_static("home.projects.relocated.title");
+/// Relocated project notification: description.
+pub const HOME_PROJECTS_RELOCATED_DESC: MessageKey =
+    MessageKey::from_static("home.projects.relocated.desc");
+/// Relocated project notification: open project button.
+pub const HOME_PROJECTS_RELOCATED_OPEN: MessageKey =
+    MessageKey::from_static("home.projects.relocated.open");
+/// Home Projects row menu: open project.
+pub const HOME_PROJECTS_MENU_OPEN: MessageKey =
+    MessageKey::from_static("home.projects.menu.open");
+/// Home Projects row menu: show in folder.
+pub const HOME_PROJECTS_MENU_REVEAL: MessageKey =
+    MessageKey::from_static("home.projects.menu.reveal");
+/// Home Projects search empty: no results (`query`).
+pub const HOME_PROJECTS_SEARCH_NO_RESULTS: MessageKey =
+    MessageKey::from_static("home.projects.search.no_results");
+/// Home Projects search empty: clear search button.
+pub const HOME_PROJECTS_SEARCH_CLEAR: MessageKey =
+    MessageKey::from_static("home.projects.search.clear");
 /// Convert Folder: breadcrumb.
 pub const CONVERT_BREADCRUMB: MessageKey = MessageKey::from_static("convert.breadcrumb");
 /// Convert Folder: page title.

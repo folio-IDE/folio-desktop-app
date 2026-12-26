@@ -14,6 +14,7 @@ impl FolioShell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
+        let nav_home = self.t(&LocalizedMessage::new(keys::HOME_NAV_HOME));
         let nav_projects = self.t(&LocalizedMessage::new(keys::HOME_NAV_PROJECTS));
         let nav_styles = self.t(&LocalizedMessage::new(keys::HOME_NAV_STYLES));
         let nav_agents = self.t(&LocalizedMessage::new(keys::HOME_NAV_AGENTS));
@@ -51,7 +52,13 @@ impl FolioShell {
         let nav_items = div()
             .v_flex()
             .gap_1()
-            .child(new_conv_btn)
+            .child(self.render_home_nav_item(
+                "home-nav-home",
+                gpui_kit::assets::IconName::House,
+                nav_home,
+                HomeSection::Compose,
+                cx,
+            ))
             .child(self.render_home_nav_item(
                 "home-nav-projects",
                 IconName::FolderOpen,
@@ -88,6 +95,7 @@ impl FolioShell {
             .child(header)
             .child(nav_items)
             .child(div().h(px(1.0)).w_full().bg(cx.theme().border.opacity(0.6)))
+            .child(new_conv_btn)
             .child(chat_history)
             .child(footer)
     }
@@ -490,14 +498,26 @@ impl FolioShell {
     fn render_home_nav_item(
         &self,
         id: &'static str,
-        icon: IconName,
+        icon: impl Into<Icon>,
         label: SharedString,
         target: HomeSection,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
+        let is_selected = match target {
+            HomeSection::Compose => {
+                self.home_section == HomeSection::Compose
+                    || self.home_section == HomeSection::DocumentProposal
+            }
+            HomeSection::Projects => {
+                self.home_section == HomeSection::Projects
+                    || self.home_section == HomeSection::NewProject
+                    || self.home_section == HomeSection::ConvertFolder
+            }
+            _ => self.home_section == target,
+        };
         ListItem::new(id)
             .rounded(cx.theme().radius)
-            .selected(self.home_section == target)
+            .selected(is_selected)
             .on_click(cx.listener(move |this, _, _, cx| {
                 this.home_section = target;
                 this.home_agent_picker_open = false;

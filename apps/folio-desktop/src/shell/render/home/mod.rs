@@ -1,6 +1,7 @@
 mod compose;
 mod convert_folder;
 pub(crate) mod motion;
+mod proposal;
 mod sections;
 mod sidebar;
 pub(crate) mod snapshots;
@@ -11,7 +12,7 @@ use super::*;
 use crate::shell::HomeSection;
 use crate::shell::chrome::render_custom_window_controls;
 use folio_agent::infrastructure::threads::ThreadKind;
-use folio_authoring::workspace::{DocumentLanguage, ProjectLayout, StylePreset};
+use folio_authoring::workspace::DocumentLanguage;
 use folio_vcs::{GitCliProvider, VcsProvider as _};
 use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::gpui::{ClickEvent, MouseButton, WindowControlArea};
@@ -40,36 +41,7 @@ impl FolioShell {
             return;
         }
 
-        let slug = slugify_prompt_project(&prompt_text);
-        let base_dir = self.new_project_parent_dir.clone();
-        let project_name = unique_project_dir_name(&base_dir, &slug);
-        let preset = self.available_style_packs.first().cloned().unwrap_or_else(|| StylePreset {
-            id: "default".to_owned(),
-            label: "Default".to_owned(),
-            style_typ_source: None,
-            paper: "a4".to_owned(),
-            margin: "normal".to_owned(),
-        });
-
-        match folio_authoring::workspace::scaffold_preset_project(
-            &base_dir,
-            &project_name,
-            &preset,
-            self.default_document_language(),
-            ProjectLayout::Academic,
-            true,
-        ) {
-            Ok(result) => {
-                self.load_workspace(&result.root, window, cx);
-                self.open_document_path(&result.entry_file, window, cx);
-                self.agent_panel.open = true;
-                self.send_agent_prompt(window, cx);
-            }
-            Err(err) => {
-                self.status_error = Some(err.to_string());
-                cx.notify();
-            }
-        }
+        self.open_document_proposal(prompt_text, window, cx);
     }
 
     pub(crate) fn select_home_project(
@@ -197,7 +169,12 @@ impl FolioShell {
             HomeSection::Compose => self.render_home_compose(window, cx).into_any_element(),
             HomeSection::Projects => self.render_home_projects(cx).into_any_element(),
             HomeSection::NewProject => self.render_home_new_project(cx).into_any_element(),
-            HomeSection::ConvertFolder => self.render_home_convert_folder(cx).into_any_element(),
+            HomeSection::ConvertFolder => {
+                self.render_home_convert_folder(window, cx).into_any_element()
+            }
+            HomeSection::DocumentProposal => {
+                self.render_home_document_proposal(window, cx).into_any_element()
+            }
             HomeSection::Styles => self.render_home_styles(cx).into_any_element(),
             HomeSection::Agents => self.render_home_agents(cx).into_any_element(),
         };
@@ -206,6 +183,7 @@ impl FolioShell {
             HomeSection::Projects => "home-sec-projects",
             HomeSection::NewProject => "home-sec-new-project",
             HomeSection::ConvertFolder => "home-sec-convert-folder",
+            HomeSection::DocumentProposal => "home-sec-document-proposal",
             HomeSection::Styles => "home-sec-styles",
             HomeSection::Agents => "home-sec-agents",
         };

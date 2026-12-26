@@ -97,6 +97,7 @@ impl FolioShell {
                         HomeSection::Projects => "projects",
                         HomeSection::NewProject => "new_project",
                         HomeSection::ConvertFolder => "convert_folder",
+                        HomeSection::DocumentProposal => "document_proposal",
                         HomeSection::Styles => "styles",
                         HomeSection::Agents => "agents",
                     }

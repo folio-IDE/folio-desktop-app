@@ -738,42 +738,50 @@ fn build_hybrid_preview_items(layout: ProjectLayout, l: &NewProjectPreviewLabels
     let mut items = Vec::new();
     if layout == ProjectLayout::Academic {
         items.push(tree_dir(
-            &format!("front-matter/|{}", l.front_matter),
-            "front-matter/",
-            vec![tree_file(&format!("index.md|{}", l.cover_page), "index.md")],
+            &format!("front-matter|{}", l.front_matter),
+            "front-matter",
+            vec![tree_file(&format!("01-cover.md|{}", l.cover_page), "01-cover.md")],
         ));
         items.push(tree_dir(
-            &format!("content/|{}", l.chapters_per_file),
-            "content/",
-            vec![
-                tree_file(&format!("01-intro.md|{}", l.intro), "01-intro.md"),
-                tree_file(&format!("02-methods.md|{}", l.methods), "02-methods.md"),
-            ],
+            &format!("chapters|{}", l.chapters_per_file),
+            "chapters",
+            vec![tree_file(&format!("10-introduction.md|{}", l.intro), "10-introduction.md")],
+        ));
+        items.push(tree_dir(
+            "back-matter|Back matter",
+            "back-matter",
+            vec![tree_file("90-conclusions.md", "90-conclusions.md")],
         ));
     } else {
         items.push(tree_dir(
-            &format!("content/|{}", l.markdown_doc),
-            "content/",
-            vec![tree_file(&format!("index.md|{}", l.main_doc), "index.md")],
+            &format!("content|{}", l.markdown_doc),
+            "content",
+            vec![tree_file(&format!("01-document.md|{}", l.main_doc), "01-document.md")],
         ));
     }
     items.push(tree_dir(
-        &format!("templates/|{}", l.centralized_styling),
-        "templates/",
+        &format!("templates|{}", l.centralized_styling),
+        "templates",
         vec![tree_file(&format!("style.typ|{}", l.typst_styles), "style.typ")],
     ));
     items.push(tree_dir(
-        &format!("assets/|{}", l.images_diagrams),
-        "assets/",
+        &format!("assets|{}", l.images_diagrams),
+        "assets",
         vec![
-            tree_dir("assets/images/", "images/", vec![]),
-            tree_dir("assets/diagrams/", "diagrams/", vec![]),
+            tree_dir("assets/images", "images", vec![]),
+            tree_dir("assets/diagrams", "diagrams", vec![]),
         ],
     ));
-    if layout == ProjectLayout::Academic {
-        items.push(tree_file(&format!("references.bib|{}", l.bibliography), "references.bib"));
-    }
-    items.push(tree_file(&format!(".folio/config.toml|{}", l.project_settings), ".folio/config.toml"));
+    items.push(tree_dir(
+        &format!(".folio|{}", l.project_settings),
+        ".folio",
+        vec![
+            tree_file(".folio/config.toml", "config.toml"),
+            tree_file(".folio/pdf.toml", "pdf.toml"),
+        ],
+    ));
+    items.push(tree_file(&format!("references.bib|{}", l.bibliography), "references.bib"));
+    items.push(tree_file("README.md", "README.md"));
     items
 }
 
@@ -782,7 +790,7 @@ fn build_native_preview_items(layout: ProjectLayout, l: &NewProjectPreviewLabels
     if layout == ProjectLayout::Academic {
         items.push(tree_dir(
             &format!("chapters/|{}", l.typst_chapters),
-            "chapters/",
+            "chapters",
             vec![
                 tree_file(&format!("01-intro.typ|{}", l.intro), "01-intro.typ"),
                 tree_file(&format!("02-methods.typ|{}", l.methods), "02-methods.typ"),
@@ -791,15 +799,15 @@ fn build_native_preview_items(layout: ProjectLayout, l: &NewProjectPreviewLabels
     }
     items.push(tree_dir(
         &format!("templates/|{}", l.centralized_styling),
-        "templates/",
+        "templates",
         vec![tree_file(&format!("style.typ|{}", l.typst_styles), "style.typ")],
     ));
     items.push(tree_dir(
         &format!("assets/|{}", l.images_diagrams),
-        "assets/",
+        "assets",
         vec![
-            tree_dir("assets/images/", "images/", vec![]),
-            tree_dir("assets/diagrams/", "diagrams/", vec![]),
+            tree_dir("assets/images/", "images", vec![]),
+            tree_dir("assets/diagrams/", "diagrams", vec![]),
         ],
     ));
     if layout == ProjectLayout::Academic {
@@ -814,12 +822,12 @@ fn build_dual_preview_items(l: &NewProjectPreviewLabels) -> Vec<TreeItem> {
     vec![
         tree_dir(
             &format!("markdown/|{}", l.markdown_content),
-            "markdown/",
+            "markdown",
             vec![tree_file(&format!("index.md|{}", l.markdown_entry), "index.md")],
         ),
         tree_dir(
             &format!("typst/|{}", l.print_edition),
-            "typst/",
+            "typst",
             vec![
                 tree_file(&format!("templates/style.typ|{}", l.centralized_styling), "templates/style.typ"),
                 tree_file(&format!("main.typ|{}", l.typst_entry), "main.typ"),
@@ -827,10 +835,10 @@ fn build_dual_preview_items(l: &NewProjectPreviewLabels) -> Vec<TreeItem> {
         ),
         tree_dir(
             &format!("assets/|{}", l.shared_assets),
-            "assets/",
+            "assets",
             vec![
-                tree_dir("assets/images/", "images/", vec![]),
-                tree_dir("assets/diagrams/", "diagrams/", vec![]),
+                tree_dir("assets/images/", "images", vec![]),
+                tree_dir("assets/diagrams/", "diagrams", vec![]),
             ],
         ),
         tree_file(&format!(".folio/config.toml|{}", l.project_settings), ".folio/config.toml"),
@@ -842,7 +850,28 @@ fn render_structure_preview_column(
     labels: &NewProjectLabels,
     cx: &App,
 ) -> impl IntoElement {
-    let tree_el = tree(state.preview_tree, move |ix, entry, _selected, _win, cx| {
+    div()
+        .flex_1()
+        .min_w(px(300.0))
+        .pt_8()
+        .child(render_project_structure_tree_box(
+            state.preview_tree,
+            "new-proj-tree-row",
+            labels.preview_label.clone(),
+            labels.preview_hint.clone(),
+            cx,
+        ))
+}
+
+/// Renders the shared `gpui-kit` `Tree` structure preview card used by New Project and Document Proposal.
+pub fn render_project_structure_tree_box(
+    preview_tree: &Entity<TreeState>,
+    id_prefix: &'static str,
+    title: SharedString,
+    hint: SharedString,
+    cx: &App,
+) -> impl IntoElement {
+    let tree_el = tree(preview_tree, move |ix, entry, _selected, _win, cx| {
         let item = entry.item();
         let is_folder = entry.is_folder();
         let expanded = entry.is_expanded();
@@ -870,7 +899,7 @@ fn render_structure_preview_column(
             Icon::new(LucideIcon::FileText).xsmall()
         };
 
-        ListItem::new(("new-proj-tree-row", ix))
+        ListItem::new((id_prefix, ix))
             .py_1()
             .px_2()
             .rounded(cx.theme().radius)
@@ -902,10 +931,14 @@ fn render_structure_preview_column(
             )
     });
 
+    let tree_state = preview_tree.read(cx);
+    let visible_rows = (0usize..)
+        .take_while(|&ix| tree_state.entry(ix).is_some())
+        .count();
+    let tree_height = (visible_rows as f32 * 26.0 + 24.0).clamp(160.0, 520.0);
+
     div()
-        .flex_1()
-        .min_w(px(300.0))
-        .pt_8()
+        .w_full()
         .v_flex()
         .gap_2()
         .child(
@@ -913,12 +946,12 @@ fn render_structure_preview_column(
                 .text_xs()
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(cx.theme().muted_foreground)
-                .child(labels.preview_label.clone()),
+                .child(title),
         )
         .child(
             div()
                 .w_full()
-                .h(px(280.0))
+                .h(px(tree_height))
                 .p_3()
                 .rounded(cx.theme().radius_lg)
                 .border_1()
@@ -930,6 +963,6 @@ fn render_structure_preview_column(
             div()
                 .text_xs()
                 .text_color(cx.theme().muted_foreground)
-                .child(labels.preview_hint.clone()),
+                .child(hint),
         )
 }

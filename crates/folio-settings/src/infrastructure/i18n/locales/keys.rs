@@ -548,6 +548,8 @@ pub const ONBOARDING_OPEN_FOLDER_TITLE: MessageKey =
 /// Onboarding quick-start open folder card description.
 pub const ONBOARDING_OPEN_FOLDER_DESC: MessageKey =
     MessageKey::from_static("onboarding.open_folder.desc");
+/// Home sidebar navigation: Home.
+pub const HOME_NAV_HOME: MessageKey = MessageKey::from_static("home.nav.home");
 /// Home sidebar navigation: Projects.
 pub const HOME_NAV_PROJECTS: MessageKey = MessageKey::from_static("home.nav.projects");
 /// Home sidebar navigation: Styles.

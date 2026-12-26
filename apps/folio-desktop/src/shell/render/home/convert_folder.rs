@@ -167,7 +167,11 @@ impl FolioShell {
     }
 
     #[expect(clippy::too_many_lines)]
-    pub(super) fn render_home_convert_folder(&self, cx: &mut Context<Self>) -> impl IntoElement {
+    pub(super) fn render_home_convert_folder(
+        &self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
         let path_display = self.convert_folder_path.as_ref().map_or_else(
             || self.t(&LocalizedMessage::new(keys::CONVERT_FOLDER_NONE)).to_string(),
             |p| p.display().to_string(),
@@ -625,7 +629,7 @@ impl FolioShell {
                     ),
             );
 
-        let right_col = self.render_scan_summary_panel(scan, cx);
+        let right_col = self.render_scan_summary_panel(scan, window, cx);
 
         div()
             .w_full()
@@ -676,13 +680,29 @@ impl FolioShell {
     fn render_scan_summary_panel(
         &self,
         scan: Option<&FolderScanReport>,
-        cx: &gpui_kit::gpui::App,
-    ) -> impl IntoElement {
+        window: &mut Window,
+        cx: &mut gpui_kit::gpui::App,
+    ) -> impl IntoElement + use<> {
         let total_files = scan.map_or(0, |s| s.total_files);
         let unsupported_count = scan.map_or(0, |s| s.unsupported_files.len());
         let files_count_label = self.t(
             &LocalizedMessage::new(keys::CONVERT_SCAN_FILES_COUNT)
                 .with_arg("count", total_files.to_string()),
+        );
+        let unsupported_reveal = super::motion::reveal_presence(
+            "convert-unsupported-reveal",
+            unsupported_count > 0,
+            |_cx| {
+                let msg = self.t(
+                    &LocalizedMessage::new(keys::CONVERT_UNSUPPORTED_DESC)
+                        .with_arg("count", unsupported_count.to_string()),
+                );
+                Alert::info("convert-unsupported-alert", msg)
+                    .title(self.t(&LocalizedMessage::new(keys::CONVERT_UNSUPPORTED_TITLE)))
+                    .into_any_element()
+            },
+            window,
+            cx,
         );
 
         div()
@@ -804,15 +824,6 @@ impl FolioShell {
                             .into_any_element()
                     }),
             )
-            .when(unsupported_count > 0, |el| {
-                let msg = self.t(
-                    &LocalizedMessage::new(keys::CONVERT_UNSUPPORTED_DESC)
-                        .with_arg("count", unsupported_count.to_string()),
-                );
-                el.child(
-                    Alert::info("convert-unsupported-alert", msg)
-                        .title(self.t(&LocalizedMessage::new(keys::CONVERT_UNSUPPORTED_TITLE))),
-                )
-            })
+            .children(unsupported_reveal)
     }
 }

@@ -1,5 +1,6 @@
 //! Markdown (and hybrid ```` ```{=typst} ````) to Typst markup converter.
 
+use std::collections::HashMap;
 use std::fmt::Write as _;
 use std::path::Path;
 
@@ -20,6 +21,7 @@ pub(super) fn markdown_to_typst_with_resolver(
     resolver: Option<&dyn WorkspaceFileResolver>,
 ) -> String {
     let lines: Vec<&str> = markdown.lines().collect();
+    let footnotes = collect_footnote_definitions(&lines);
     let mut out = String::with_capacity(markdown.len() + 128);
     let mut idx = 0;
     let mut center_depth = 0usize;
@@ -85,6 +87,16 @@ pub(super) fn markdown_to_typst_with_resolver(
             continue;
         }
 
+        if parse_footnote_def_line(trimmed).is_some() {
+            idx += 1;
+            while idx < lines.len()
+                && (lines[idx].starts_with("    ") || lines[idx].starts_with('\t'))
+            {
+                idx += 1;
+            }
+            continue;
+        }
+
         if is_center_open_tag(trimmed) {
             center_depth += 1;
             out.push_str("#align(center)[\n");
@@ -130,7 +142,7 @@ pub(super) fn markdown_to_typst_with_resolver(
             let _ = writeln!(
                 out,
                 "{eqs} {}",
-                format_inline_typst_ctx(rest, doc_dir, resolver)
+                format_inline_with_footnotes(rest, doc_dir, resolver, &footnotes)
             );
             idx += 1;
             continue;
@@ -159,7 +171,7 @@ pub(super) fn markdown_to_typst_with_resolver(
                     let _ = writeln!(
                         out,
                         "  [#strong[{}]],",
-                        format_inline_typst_ctx(&cell, doc_dir, resolver)
+                        format_inline_with_footnotes(&cell, doc_dir, resolver, &footnotes)
                     );
                 }
             }
@@ -169,7 +181,7 @@ pub(super) fn markdown_to_typst_with_resolver(
                     let _ = writeln!(
                         out,
                         "  [{}],",
-                        format_inline_typst_ctx(cell, doc_dir, resolver)
+                        format_inline_with_footnotes(cell, doc_dir, resolver, &footnotes)
                     );
                 }
             }
@@ -181,7 +193,7 @@ pub(super) fn markdown_to_typst_with_resolver(
             let _ = writeln!(
                 out,
                 "#quote[{}]",
-                format_inline_typst_ctx(quoted, doc_dir, resolver)
+                format_inline_with_footnotes(quoted, doc_dir, resolver, &footnotes)
             );
             idx += 1;
             continue;
@@ -194,7 +206,7 @@ pub(super) fn markdown_to_typst_with_resolver(
             let _ = writeln!(
                 out,
                 "- {}",
-                format_inline_typst_ctx(item, doc_dir, resolver)
+                format_inline_with_footnotes(item, doc_dir, resolver, &footnotes)
             );
             idx += 1;
             continue;
@@ -204,7 +216,7 @@ pub(super) fn markdown_to_typst_with_resolver(
             let _ = writeln!(
                 out,
                 "+ {}",
-                format_inline_typst_ctx(item, doc_dir, resolver)
+                format_inline_with_footnotes(item, doc_dir, resolver, &footnotes)
             );
             idx += 1;
             continue;
@@ -219,7 +231,11 @@ pub(super) fn markdown_to_typst_with_resolver(
         if trimmed.is_empty() {
             out.push('\n');
         } else {
-            let _ = writeln!(out, "{}", format_inline_typst_ctx(line, doc_dir, resolver));
+            let _ = writeln!(
+                out,
+                "{}",
+                format_inline_with_footnotes(line, doc_dir, resolver, &footnotes)
+            );
         }
         idx += 1;
     }
@@ -411,6 +427,15 @@ fn format_inline_typst_ctx(
     doc_dir: Option<&Path>,
     resolver: Option<&dyn WorkspaceFileResolver>,
 ) -> String {
+    format_inline_with_footnotes(input, doc_dir, resolver, &HashMap::new())
+}
+
+fn format_inline_with_footnotes(
+    input: &str,
+    doc_dir: Option<&Path>,
+    resolver: Option<&dyn WorkspaceFileResolver>,
+    footnotes: &HashMap<String, String>,
+) -> String {
     let mut out = String::with_capacity(input.len() + 16);
     let bytes = input.as_bytes();
     let mut i = 0;
@@ -463,6 +488,26 @@ fn format_inline_typst_ctx(
             }
             i += end + 2;
             continue;
+        }
+
+        if bytes[i] == b'['
+            && bytes.get(i + 1) == Some(&b'^')
+            && let Some(close_bracket) = input[i + 2..].find(']')
+            && bytes.get(i + 2 + close_bracket + 1) != Some(&b':')
+        {
+            let id = &input[i + 2..i + 2 + close_bracket];
+            if !id.is_empty()
+                && !id.contains(char::is_whitespace)
+                && let Some(body) = footnotes.get(id)
+            {
+                let _ = write!(
+                    out,
+                    "#footnote[{}]",
+                    format_inline_with_footnotes(body, doc_dir, resolver, footnotes)
+                );
+                i = i + 2 + close_bracket + 1;
+                continue;
+            }
         }
 
         if bytes[i] == b'['
@@ -590,4 +635,56 @@ fn try_consume_inline_html(
     }
 
     None
+}
+
+fn parse_footnote_def_line(trimmed: &str) -> Option<(&str, &str)> {
+    let rest = trimmed.strip_prefix("[^")?;
+    let close_idx = rest.find("]:")?;
+    let id = &rest[..close_idx];
+    if id.is_empty() || id.contains(char::is_whitespace) {
+        return None;
+    }
+    let body = rest[close_idx + 2..].trim_start();
+    Some((id, body))
+}
+
+fn collect_footnote_definitions(lines: &[&str]) -> HashMap<String, String> {
+    let mut map = HashMap::new();
+    let mut idx = 0usize;
+    while idx < lines.len() {
+        let trimmed = lines[idx].trim();
+        if let Some((id, body)) = parse_footnote_def_line(trimmed) {
+            let mut full = body.to_owned();
+            idx += 1;
+            while idx < lines.len()
+                && (lines[idx].starts_with("    ") || lines[idx].starts_with('\t'))
+            {
+                let cont = lines[idx].trim();
+                if !cont.is_empty() {
+                    if !full.is_empty() {
+                        full.push(' ');
+                    }
+                    full.push_str(cont);
+                }
+                idx += 1;
+            }
+            map.insert(id.to_owned(), full);
+            continue;
+        }
+        idx += 1;
+    }
+    map
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn converts_markdown_footnotes_to_typst_footnotes() {
+        let md = "El CO2 es un indicador[^1].\n\n[^1]: Medido en **ppm**.\n";
+        let typst = markdown_to_typst(md, None);
+        assert!(typst.contains("#footnote[Medido en #strong[ppm].]"));
+        assert!(!typst.contains("[^1]:"));
+    }
 }

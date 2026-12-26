@@ -175,8 +175,10 @@ impl FolioShell {
         render_new_project_page(&view_state, &labels, actions, cx).into_any_element()
     }
 
-    pub(crate) fn sync_new_project_preview_tree(&mut self, cx: &mut Context<Self>) {
-        let preview_labels = crate::authoring::new_project_modal::NewProjectPreviewLabels {
+    pub(crate) fn new_project_preview_labels(
+        &self,
+    ) -> crate::authoring::new_project_modal::NewProjectPreviewLabels {
+        crate::authoring::new_project_modal::NewProjectPreviewLabels {
             front_matter: self.t(&LocalizedMessage::new(keys::PROJECT_NEW_TREE_FRONT_MATTER)),
             cover_page: self.t(&LocalizedMessage::new(keys::PROJECT_NEW_TREE_COVER_PAGE)),
             chapters_per_file: self.t(&LocalizedMessage::new(keys::PROJECT_NEW_TREE_CHAPTERS_PER_FILE)),
@@ -195,7 +197,11 @@ impl FolioShell {
             print_edition: self.t(&LocalizedMessage::new(keys::PROJECT_NEW_TREE_PRINT_EDITION)),
             typst_entry: self.t(&LocalizedMessage::new(keys::PROJECT_NEW_TREE_TYPST_ENTRY)),
             shared_assets: self.t(&LocalizedMessage::new(keys::PROJECT_NEW_TREE_SHARED_ASSETS)),
-        };
+        }
+    }
+
+    pub(crate) fn sync_new_project_preview_tree(&mut self, cx: &mut Context<Self>) {
+        let preview_labels = self.new_project_preview_labels();
         let items = crate::authoring::new_project_modal::build_new_project_preview_items(
             self.new_project_architecture,
             self.new_project_layout,

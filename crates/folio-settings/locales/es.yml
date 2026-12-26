@@ -222,6 +222,7 @@ _version: 1
 "onboarding.new_project.desc": "Crea un documento académico, tesis o reporte con plantillas y presets."
 "onboarding.open_folder.title": "Abrir Carpeta"
 "onboarding.open_folder.desc": "Abre un repositorio o carpeta de documentos existente."
+"home.nav.home": "Inicio"
 "home.nav.projects": "Proyectos"
 "home.nav.styles": "Estilos"
 "home.nav.agents": "Agentes y modelos"

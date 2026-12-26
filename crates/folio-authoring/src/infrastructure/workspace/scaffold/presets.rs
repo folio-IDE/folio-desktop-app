@@ -21,13 +21,13 @@ pub struct StylePreset {
     pub margin: String,
 }
 
-/// Discovers installed Style Packs from `~/.folio/styles/*/style.toml`.
+/// Discovers installed Style Packs from `~/.folio/styles/*/style.toml`
+/// merged with built-in editorial presets (`APA 7`, `IEEE`, `Clean Report`, `Default`).
 ///
-/// When no external Style Packs exist yet, returns a single `"default"` entry so
-/// project creation remains functional until packs are installed.
+/// External packs in `~/.folio/styles/<id>/` override built-in presets with the same `id`.
 #[must_use]
 pub fn discover_style_packs() -> Vec<StylePreset> {
-    let mut packs = Vec::new();
+    let mut packs = builtin_style_packs();
     let styles_dir = folio_styles_dir();
     if let Ok(entries) = fs::read_dir(&styles_dir) {
         for entry in entries.flatten() {
@@ -58,26 +58,75 @@ pub fn discover_style_packs() -> Vec<StylePreset> {
                 }
             }
             let style_typ_source = fs::read_to_string(dir.join("style.typ")).ok();
-            packs.push(StylePreset {
-                id,
+            let external = StylePreset {
+                id: id.clone(),
                 label,
                 style_typ_source,
                 paper,
                 margin,
-            });
+            };
+            if let Some(existing) = packs.iter_mut().find(|p| p.id == id) {
+                *existing = external;
+            } else {
+                packs.push(external);
+            }
         }
     }
-    packs.sort_by(|a, b| a.label.cmp(&b.label));
-    if packs.is_empty() {
-        packs.push(StylePreset {
+    packs
+}
+
+fn builtin_style_packs() -> Vec<StylePreset> {
+    vec![
+        StylePreset {
+            id: "apa-7".to_owned(),
+            label: "APA 7".to_owned(),
+            style_typ_source: Some(
+                "// Built-in Style Pack: APA 7\n\
+                 #set page(paper: \"us-letter\", margin: 2.54cm, numbering: \"1\")\n\
+                 #set text(size: 12pt)\n\
+                 #set par(leading: 1.5em, first-line-indent: 1.27cm, justify: false)\n\
+                 #show heading.where(level: 1): set align(center)\n"
+                    .to_owned(),
+            ),
+            paper: "letter".to_owned(),
+            margin: "normal".to_owned(),
+        },
+        StylePreset {
+            id: "ieee".to_owned(),
+            label: "IEEE".to_owned(),
+            style_typ_source: Some(
+                "// Built-in Style Pack: IEEE\n\
+                 #set page(paper: \"us-letter\", margin: (x: 1.6cm, y: 1.9cm), columns: 2, numbering: \"1\")\n\
+                 #set text(size: 10pt)\n\
+                 #set par(leading: 0.65em, justify: true)\n\
+                 #set heading(numbering: \"I.A.\")\n"
+                    .to_owned(),
+            ),
+            paper: "letter".to_owned(),
+            margin: "narrow".to_owned(),
+        },
+        StylePreset {
+            id: "clean-report".to_owned(),
+            label: "Clean Report".to_owned(),
+            style_typ_source: Some(
+                "// Built-in Style Pack: Clean Report\n\
+                 #set page(paper: \"a4\", margin: 2.2cm, numbering: \"1 / 1\")\n\
+                 #set text(size: 11pt)\n\
+                 #set par(leading: 0.75em, justify: true)\n\
+                 #set heading(numbering: \"1.1\")\n"
+                    .to_owned(),
+            ),
+            paper: "a4".to_owned(),
+            margin: "normal".to_owned(),
+        },
+        StylePreset {
             id: "default".to_owned(),
             label: "Default".to_owned(),
             style_typ_source: None,
             paper: "a4".to_owned(),
             margin: "normal".to_owned(),
-        });
-    }
-    packs
+        },
+    ]
 }
 
 /// Returns the user's Folio Style Packs directory (`~/.folio/styles`).

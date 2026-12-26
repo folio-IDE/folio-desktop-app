@@ -222,6 +222,7 @@ _version: 1
 "onboarding.new_project.desc": "Scaffold an academic paper, thesis, or report with templates and presets."
 "onboarding.open_folder.title": "Open Folder"
 "onboarding.open_folder.desc": "Open an existing document folder or Git repository."
+"home.nav.home": "Home"
 "home.nav.projects": "Projects"
 "home.nav.styles": "Styles"
 "home.nav.agents": "Agents & Models"

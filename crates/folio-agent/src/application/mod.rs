@@ -2,4 +2,5 @@
 
 pub mod guardrails;
 pub mod migration;
+pub mod proposal;
 pub mod runtime;

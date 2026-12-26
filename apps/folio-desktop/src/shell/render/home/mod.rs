@@ -1,4 +1,5 @@
 mod compose;
+mod convert_folder;
 pub(crate) mod motion;
 mod sections;
 mod sidebar;
@@ -196,6 +197,7 @@ impl FolioShell {
             HomeSection::Compose => self.render_home_compose(window, cx).into_any_element(),
             HomeSection::Projects => self.render_home_projects(cx).into_any_element(),
             HomeSection::NewProject => self.render_home_new_project(cx).into_any_element(),
+            HomeSection::ConvertFolder => self.render_home_convert_folder(cx).into_any_element(),
             HomeSection::Styles => self.render_home_styles(cx).into_any_element(),
             HomeSection::Agents => self.render_home_agents(cx).into_any_element(),
         };
@@ -203,6 +205,7 @@ impl FolioShell {
             HomeSection::Compose => "home-sec-compose",
             HomeSection::Projects => "home-sec-projects",
             HomeSection::NewProject => "home-sec-new-project",
+            HomeSection::ConvertFolder => "home-sec-convert-folder",
             HomeSection::Styles => "home-sec-styles",
             HomeSection::Agents => "home-sec-agents",
         };
@@ -296,7 +299,10 @@ impl FolioShell {
                     .h_flex()
                     .items_center()
                     .gap_2()
-                    .when(self.home_section == HomeSection::NewProject, |el| {
+                    .when(
+                        self.home_section == HomeSection::NewProject
+                            || self.home_section == HomeSection::ConvertFolder,
+                        |el| {
                         el.child(
                             Button::new("home-back-projects")
                                 .ghost()
@@ -312,7 +318,8 @@ impl FolioShell {
                     })
                     .when(
                         self.home_section != HomeSection::Compose
-                            && self.home_section != HomeSection::NewProject,
+                            && self.home_section != HomeSection::NewProject
+                            && self.home_section != HomeSection::ConvertFolder,
                         |el| {
                             el.child(
                                 Button::new("home-back-compose")

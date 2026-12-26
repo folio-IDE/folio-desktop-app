@@ -279,3 +279,59 @@ pub fn scaffold_preset_project(
         entry_file: PathBuf::from(entry_file),
     })
 }
+
+/// Prepares the base Folio style structure (`.folio/config.toml`, `.folio/pdf.toml`,
+/// `templates/style.typ`, `main.typ`, `AGENTS.md`, and part directories) inside an
+/// existing folder without overwriting or moving any existing author files.
+///
+/// # Errors
+///
+/// Returns a [`ScaffoldError`] if directory creation or writing fails.
+pub fn prepare_style_structure_in_folder(
+    root: &Path,
+    preset: &StylePreset,
+    language: DocumentLanguage,
+    layout: ProjectLayout,
+) -> Result<Vec<PathBuf>, ScaffoldError> {
+    fs::create_dir_all(root)?;
+    let folder_name = root
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("folio-project");
+    let (files, _) = generate_preset_project_files(folder_name, preset, language, layout);
+
+    let part_dirs: &[&str] = match layout {
+        ProjectLayout::Academic => &[
+            "front-matter",
+            "chapters",
+            "back-matter",
+            "assets/images",
+            "diagrams",
+        ],
+        ProjectLayout::Simple => &["content", "assets/images", "diagrams"],
+    };
+    for dir in part_dirs {
+        fs::create_dir_all(root.join(dir))?;
+    }
+
+    let mut created = Vec::new();
+    for file in files {
+        let is_infra = file.path.starts_with(".folio/")
+            || file.path.starts_with("templates/")
+            || file.path == "AGENTS.md"
+            || file.path == "main.typ";
+        if !is_infra {
+            continue;
+        }
+        let dest = root.join(&file.path);
+        if dest.exists() {
+            continue;
+        }
+        if let Some(parent) = dest.parent() {
+            fs::create_dir_all(parent)?;
+        }
+        fs::write(&dest, file.contents)?;
+        created.push(PathBuf::from(file.path));
+    }
+    Ok(created)
+}

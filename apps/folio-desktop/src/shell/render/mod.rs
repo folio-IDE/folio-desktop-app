@@ -32,7 +32,9 @@ impl Render for FolioShell {
                 .workspace
                 .as_ref()
                 .is_some_and(|ws| !self.is_workspace_trusted(ws.root()));
-        let show_migration_banner = self.migration_banner_visible && self.workspace.is_some();
+        let show_migration_banner = (self.migration_banner_visible
+            || self.external_agent_snapshot.is_some())
+            && self.workspace.is_some();
         let center_with_banner = if show_migration_banner || show_trust_banner {
             div()
                 .relative()

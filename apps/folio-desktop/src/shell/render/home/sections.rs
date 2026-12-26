@@ -22,6 +22,16 @@ impl FolioShell {
             .h_flex()
             .gap_2()
             .child(
+                Button::new("home-projects-convert")
+                    .outline()
+                    .small()
+                    .icon(Icon::new(LucideIcon::FolderSync).small())
+                    .label(self.t(&LocalizedMessage::new(keys::HOME_PROJECTS_IMPORT_FOLDER)))
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.open_convert_folder_view(cx);
+                    })),
+            )
+            .child(
                 Button::new("home-projects-open")
                     .outline()
                     .small()
@@ -510,6 +520,9 @@ impl FolioShell {
     ) -> impl IntoElement + use<> {
         let (title, format_label, pages_label, modified_label) =
             format_project_row_meta(path, self.project_snapshots.get(path));
+        let is_compliant =
+            folio_agent::application::migration::inspect_workspace_structure(path)
+                .is_folio_compliant;
         let display_path = path.display().to_string();
         let is_selected = self.home_selected_project.as_deref() == Some(path);
         let path_open = path.to_path_buf();
@@ -551,11 +564,30 @@ impl FolioShell {
                                     .v_flex()
                                     .child(
                                         div()
-                                            .truncate()
-                                            .text_sm()
-                                            .font_weight(FontWeight::MEDIUM)
-                                            .text_color(cx.theme().foreground)
-                                            .child(title),
+                                            .h_flex()
+                                            .items_center()
+                                            .gap_2()
+                                            .child(
+                                                div()
+                                                    .truncate()
+                                                    .text_sm()
+                                                    .font_weight(FontWeight::MEDIUM)
+                                                    .text_color(cx.theme().foreground)
+                                                    .child(title),
+                                            )
+                                            .child(if is_compliant {
+                                                Tag::success().xsmall().outline().child(
+                                                    self.t(&LocalizedMessage::new(
+                                                        keys::HOME_PROJECTS_STATUS_COMPLIANT,
+                                                    )),
+                                                )
+                                            } else {
+                                                Tag::warning().xsmall().outline().child(
+                                                    self.t(&LocalizedMessage::new(
+                                                        keys::HOME_PROJECTS_STATUS_NEEDS_ADAPTATION,
+                                                    )),
+                                                )
+                                            }),
                                     )
                                     .child(
                                         div()
@@ -753,11 +785,24 @@ impl FolioShell {
 
         div()
             .w_full()
-            .max_w(px(640.0))
+            .max_w(px(840.0))
+            .h_full()
+            .min_h_0()
             .v_flex()
             .gap_4()
             .child(render_section_header(title, action, cx))
-            .child(list)
+            .child(
+                div()
+                    .id("home-agents-scroll")
+                    .w_full()
+                    .flex_1()
+                    .min_h_0()
+                    .overflow_y_scrollbar()
+                    .v_flex()
+                    .gap_6()
+                    .child(list)
+                    .child(self.render_agent_settings_tabbed(cx)),
+            )
     }
 }
 

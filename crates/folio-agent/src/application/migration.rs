@@ -4,7 +4,7 @@ use std::path::Path;
 
 /// Result of inspecting a workspace against Folio's standard project conventions.
 #[expect(clippy::struct_excessive_bools)]
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct WorkspaceStructureReport {
     /// `true` when the workspace has `.folio/config.toml` and either Typst or Markdown Folio layout.
     pub is_folio_compliant: bool,
@@ -66,6 +66,168 @@ pub fn inspect_workspace_structure(workspace_root: &Path) -> WorkspaceStructureR
         has_entry_typ,
         missing_items,
     }
+}
+
+/// Classification of an item found when scanning a folder for Folio conversion.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum FolderEntryKind {
+    /// Markdown document with word count.
+    Markdown {
+        /// Approximate word count in the Markdown file.
+        words: usize,
+    },
+    /// Word (`.docx`) or LaTeX (`.tex`) document that Folio leaves untouched.
+    UnsupportedDoc {
+        /// File extension (`docx` or `tex`).
+        ext: String,
+    },
+    /// Subfolder containing image assets.
+    ImageFolder {
+        /// Number of image files in the subfolder.
+        image_count: usize,
+    },
+    /// Any other regular file.
+    OtherFile,
+}
+
+/// Single entry displayed in the "En la carpeta" scan summary.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FolderScanEntry {
+    /// Path relative to the scanned folder root.
+    pub rel_path: std::path::PathBuf,
+    /// Display file or folder name.
+    pub name: String,
+    /// Classification of the entry.
+    pub kind: FolderEntryKind,
+}
+
+/// Result of scanning an existing folder before converting/adapting it to Folio.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct FolderScanReport {
+    /// Root folder path that was scanned.
+    pub root: std::path::PathBuf,
+    /// Folio structural compliance report for the folder.
+    pub structure: WorkspaceStructureReport,
+    /// Total number of counted files.
+    pub total_files: usize,
+    /// Top-level and nested entries summarized for the UI.
+    pub entries: Vec<FolderScanEntry>,
+    /// Markdown files discovered in the folder.
+    pub markdown_files: Vec<std::path::PathBuf>,
+    /// `.docx` and `.tex` files that must remain untouched.
+    pub unsupported_files: Vec<std::path::PathBuf>,
+}
+
+fn is_image_ext(ext: &str) -> bool {
+    matches!(
+        ext,
+        "png" | "jpg" | "jpeg" | "webp" | "svg" | "gif" | "bmp" | "tif" | "tiff"
+    )
+}
+
+fn count_images_in_dir(dir: &Path) -> usize {
+    let Ok(rd) = std::fs::read_dir(dir) else {
+        return 0;
+    };
+    let mut count = 0usize;
+    for entry in rd.flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            count += count_images_in_dir(&path);
+        } else if let Some(ext) = path.extension().and_then(|e| e.to_str())
+            && is_image_ext(&ext.to_ascii_lowercase())
+        {
+            count += 1;
+        }
+    }
+    count
+}
+
+fn scan_dir_recursive(
+    root: &Path,
+    dir: &Path,
+    report: &mut FolderScanReport,
+) {
+    let Ok(rd) = std::fs::read_dir(dir) else {
+        return;
+    };
+    let mut items: Vec<_> = rd.flatten().collect();
+    items.sort_by_key(|e| e.file_name());
+
+    for entry in items {
+        let path = entry.path();
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if matches!(
+            name.as_str(),
+            ".git" | "target" | "node_modules" | ".agents" | ".folio" | "outputs" | ".claude" | ".gemini"
+        ) {
+            continue;
+        }
+        let Ok(rel) = path.strip_prefix(root) else {
+            continue;
+        };
+        if path.is_dir() {
+            let image_count = count_images_in_dir(&path);
+            if image_count > 0 && dir == root {
+                report.total_files += image_count;
+                report.entries.push(FolderScanEntry {
+                    rel_path: rel.to_path_buf(),
+                    name,
+                    kind: FolderEntryKind::ImageFolder { image_count },
+                });
+            } else {
+                scan_dir_recursive(root, &path, report);
+            }
+            continue;
+        }
+
+        report.total_files += 1;
+        let ext = path
+            .extension()
+            .and_then(|e| e.to_str())
+            .map(str::to_ascii_lowercase)
+            .unwrap_or_default();
+
+        if ext == "md" {
+            let words = std::fs::read_to_string(&path)
+                .map(|raw| raw.split_whitespace().count())
+                .unwrap_or(0);
+            report.markdown_files.push(rel.to_path_buf());
+            report.entries.push(FolderScanEntry {
+                rel_path: rel.to_path_buf(),
+                name,
+                kind: FolderEntryKind::Markdown { words },
+            });
+        } else if ext == "docx" || ext == "tex" {
+            report.unsupported_files.push(rel.to_path_buf());
+            report.entries.push(FolderScanEntry {
+                rel_path: rel.to_path_buf(),
+                name,
+                kind: FolderEntryKind::UnsupportedDoc { ext },
+            });
+        } else {
+            report.entries.push(FolderScanEntry {
+                rel_path: rel.to_path_buf(),
+                name,
+                kind: FolderEntryKind::OtherFile,
+            });
+        }
+    }
+}
+
+/// Scans `root` for Markdown files, image folders, `.docx`/`.tex` unsupported files,
+/// and Folio structural compliance.
+#[must_use]
+pub fn scan_folder_for_conversion(root: &Path) -> FolderScanReport {
+    let mut report = FolderScanReport {
+        root: root.to_path_buf(),
+        structure: inspect_workspace_structure(root),
+        ..FolderScanReport::default()
+    };
+    if root.is_dir() {
+        scan_dir_recursive(root, root, &mut report);
+    }
+    report
 }
 
 #[cfg(test)]

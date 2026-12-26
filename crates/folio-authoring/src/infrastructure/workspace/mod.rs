@@ -14,8 +14,8 @@ pub use scaffold::{
     ProjectArchitecture, ProjectLayout, ProjectTemplate, ScaffoldError, ScaffoldResult,
     StylePreset, TemplateFile, TemplateRegistry, TypstTemplate, discover_style_packs,
     folio_styles_dir, generate_preset_project_files, generate_project_files,
-    scaffold_preset_project, scaffold_project, scaffold_project_with_architecture,
-    validate_project_name,
+    prepare_style_structure_in_folder, scaffold_preset_project, scaffold_project,
+    scaffold_project_with_architecture, validate_project_name,
 };
 pub use store::{DocumentEntry, Workspace, is_image_asset_path};
 pub use watcher::{WorkspaceEvent, WorkspaceWatcher};

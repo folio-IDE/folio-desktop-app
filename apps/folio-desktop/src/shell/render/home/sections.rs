@@ -1,14 +1,19 @@
 use super::super::*;
 use crate::shell::HomeSection;
+use folio_settings::i18n::MessageKey;
 use folio_settings::i18n::locales::keys;
 use gpui_kit::assets::IconName as LucideIcon;
-use gpui_kit::component::Icon;
+use gpui_kit::component::{Icon, WindowExt as _};
 use gpui_kit::component::input::Input;
 use gpui_kit::component::list::ListItem;
+use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
+use gpui_kit::component::notification::Notification;
 use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::skeleton::Skeleton;
 use gpui_kit::component::tag::Tag;
-use gpui_kit::gpui::{AnyElement, ClickEvent, Image, ImageFormat, ObjectFit, img};
+use gpui_kit::gpui::{
+    Anchor, AnyElement, ClickEvent, Image, ImageFormat, ObjectFit, PathPromptOptions, img,
+};
 
 impl FolioShell {
     pub(super) fn render_home_projects(&self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -51,11 +56,17 @@ impl FolioShell {
         let featured_path = self
             .home_selected_project
             .clone()
-            .or_else(|| recents.first().cloned());
+            .or_else(|| recents.first().cloned())
+            .filter(|p| p.exists());
         let featured_card = featured_path
             .as_deref()
             .map(|p| self.render_continue_where_left_off_card(p, cx));
-        let table_section = self.render_projects_table(&recents, &empty, cx);
+        let body_section = if recents.is_empty() {
+            self.render_projects_empty_guide(cx).into_any_element()
+        } else {
+            self.render_projects_table(&recents, &empty, cx)
+                .into_any_element()
+        };
 
         let list = div()
             .id("home-projects-scroll")
@@ -66,7 +77,7 @@ impl FolioShell {
             .v_flex()
             .gap_4()
             .when_some(featured_card, gpui_kit::gpui::ParentElement::child)
-            .child(table_section);
+            .child(body_section);
 
         div()
             .w_full()
@@ -301,7 +312,15 @@ impl FolioShell {
             )
             .child(div().w(px(32.0)).flex_shrink_0());
 
-        let empty_msg = empty.to_owned();
+        let empty_msg = if query.is_empty() {
+            empty.to_owned()
+        } else {
+            self.t(
+                &LocalizedMessage::new(keys::HOME_PROJECTS_SEARCH_NO_RESULTS)
+                    .with_arg("query", self.home_projects_filter.trim().to_owned()),
+            )
+            .to_string()
+        };
         let rows_box = div()
             .w_full()
             .v_flex()
@@ -310,10 +329,51 @@ impl FolioShell {
                 el.child(
                     div()
                         .p_6()
-                        .text_sm()
-                        .text_center()
-                        .text_color(cx.theme().muted_foreground)
-                        .child(empty_msg),
+                        .v_flex()
+                        .items_center()
+                        .gap_3()
+                        .child(
+                            div()
+                                .text_sm()
+                                .text_center()
+                                .text_color(cx.theme().muted_foreground)
+                                .child(empty_msg),
+                        )
+                        .when(!query.is_empty(), |box_el| {
+                            box_el.child(
+                                div()
+                                    .h_flex()
+                                    .gap_2()
+                                    .child(
+                                        Button::new("projects-search-clear")
+                                            .outline()
+                                            .small()
+                                            .label(self.t(&LocalizedMessage::new(
+                                                keys::HOME_PROJECTS_SEARCH_CLEAR,
+                                            )))
+                                            .on_click(cx.listener(|this, _, win, cx| {
+                                                this.home_projects_filter.clear();
+                                                this.home_projects_filter_input.update(
+                                                    cx,
+                                                    |state, cx| {
+                                                        state.set_value("", win, cx);
+                                                    },
+                                                );
+                                                cx.notify();
+                                            })),
+                                    )
+                                    .child(
+                                        Button::new("projects-search-open-folder")
+                                            .primary()
+                                            .small()
+                                            .icon(IconName::FolderOpen)
+                                            .label(self.t(&LocalizedMessage::new(
+                                                keys::HOME_QUICK_OPEN_FOLDER,
+                                            )))
+                                            .on_click(cx.listener(Self::prompt_open_folder)),
+                                    ),
+                            )
+                        }),
                 )
             })
             .children(filtered_recents.into_iter().enumerate().map(|(ix, path)| {
@@ -524,15 +584,19 @@ impl FolioShell {
         path: &std::path::Path,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
+        let exists = path.exists();
         let (title, format_label, pages_label, modified_label) =
             format_project_row_meta(path, self.project_snapshots.get(path));
-        let is_compliant =
-            folio_agent::application::migration::inspect_workspace_structure(path)
+        let is_compliant = exists
+            && folio_agent::application::migration::inspect_workspace_structure(path)
                 .is_folio_compliant;
         let display_path = path.display().to_string();
         let is_selected = self.home_selected_project.as_deref() == Some(path);
         let path_open = path.to_path_buf();
         let path_new = path.to_path_buf();
+        let path_locate = path.to_path_buf();
+        let path_remove = path.to_path_buf();
+        let path_remove_missing = path.to_path_buf();
 
         ListItem::new(("home-project-row", ix))
             .py_2p5()
@@ -540,10 +604,14 @@ impl FolioShell {
             .border_b_1()
             .border_color(cx.theme().border)
             .selected(is_selected)
-            .on_click(cx.listener(move |this, _, _, cx| {
-                this.select_home_project(Some(path_open.clone()), cx);
-                this.home_section = HomeSection::Compose;
-                cx.notify();
+            .on_click(cx.listener(move |this, _, win, cx| {
+                if path_open.exists() {
+                    this.select_home_project(Some(path_open.clone()), cx);
+                    this.home_section = HomeSection::Compose;
+                    cx.notify();
+                } else {
+                    this.open_missing_project_dialog(path_open.clone(), win, cx);
+                }
             }))
             .child(
                 div()
@@ -581,7 +649,13 @@ impl FolioShell {
                                                     .text_color(cx.theme().foreground)
                                                     .child(title),
                                             )
-                                            .child(if is_compliant {
+                                            .child(if !exists {
+                                                Tag::danger().xsmall().outline().child(
+                                                    self.t(&LocalizedMessage::new(
+                                                        keys::HOME_PROJECTS_ROW_NOT_FOUND,
+                                                    )),
+                                                )
+                                            } else if is_compliant {
                                                 Tag::success().xsmall().outline().child(
                                                     self.t(&LocalizedMessage::new(
                                                         keys::HOME_PROJECTS_STATUS_COMPLIANT,
@@ -604,62 +678,498 @@ impl FolioShell {
                                     ),
                             ),
                     )
-                    .child(
-                        div()
-                            .w(px(130.0))
-                            .flex_shrink_0()
-                            .truncate()
-                            .text_xs()
-                            .text_color(cx.theme().muted_foreground)
-                            .child(format_label),
-                    )
-                    .child(
-                        div()
-                            .w(px(64.0))
-                            .flex_shrink_0()
-                            .text_xs()
-                            .text_color(cx.theme().muted_foreground)
-                            .child(pages_label),
-                    )
-                    .child(
-                        div()
-                            .w(px(90.0))
-                            .flex_shrink_0()
-                            .text_xs()
-                            .text_color(cx.theme().muted_foreground)
-                            .child(modified_label),
-                    )
-                    .child(
-                        div()
-                            .w(px(32.0))
-                            .flex_shrink_0()
-                            .h_flex()
-                            .justify_end()
-                            .child(Self::render_project_row_new_btn(ix, path_new, cx)),
-                    ),
+                    .when(exists, |el| {
+                        el.child(
+                            div()
+                                .w(px(130.0))
+                                .flex_shrink_0()
+                                .truncate()
+                                .text_xs()
+                                .text_color(cx.theme().muted_foreground)
+                                .child(format_label),
+                        )
+                        .child(
+                            div()
+                                .w(px(64.0))
+                                .flex_shrink_0()
+                                .text_xs()
+                                .text_color(cx.theme().muted_foreground)
+                                .child(pages_label),
+                        )
+                        .child(
+                            div()
+                                .w(px(90.0))
+                                .flex_shrink_0()
+                                .text_xs()
+                                .text_color(cx.theme().muted_foreground)
+                                .child(modified_label),
+                        )
+                        .child(
+                            div()
+                                .flex_shrink_0()
+                                .h_flex()
+                                .items_center()
+                                .gap_1()
+                                .child({
+                                    let shell_entity = cx.entity();
+                                    let open_lbl = self
+                                        .t(&LocalizedMessage::new(keys::HOME_PROJECTS_MENU_OPEN));
+                                    let reveal_lbl = self
+                                        .t(&LocalizedMessage::new(keys::HOME_PROJECTS_MENU_REVEAL));
+                                    let remove_lbl = self.t(&LocalizedMessage::new(
+                                        keys::HOME_PROJECTS_ROW_REMOVE_RECENT,
+                                    ));
+                                    let p_open = path_new.clone();
+                                    let p_reveal = path_new.clone();
+                                    let p_remove = path_remove.clone();
+
+                                    Button::new(("home-proj-row-menu", ix))
+                                        .ghost()
+                                        .xsmall()
+                                        .icon(LucideIcon::Ellipsis)
+                                        .dropdown_menu_with_anchor(
+                                            Anchor::TopRight,
+                                            move |menu, _, _| {
+                                                let sh1 = shell_entity.clone();
+                                                let sh2 = shell_entity.clone();
+                                                let p1 = p_open.clone();
+                                                let p2 = p_reveal.clone();
+                                                let p3 = p_remove.clone();
+                                                menu.item(
+                                                    PopupMenuItem::new(open_lbl.clone())
+                                                        .icon(IconName::FolderOpen)
+                                                        .on_click(move |_, win, cx| {
+                                                            sh1.update(cx, |s, cx| {
+                                                                s.select_home_project(
+                                                                    Some(p1.clone()),
+                                                                    cx,
+                                                                );
+                                                                s.open_home_project_in_editor(
+                                                                    win, cx,
+                                                                );
+                                                            });
+                                                        }),
+                                                )
+                                                .item(
+                                                    PopupMenuItem::new(reveal_lbl.clone())
+                                                        .icon(LucideIcon::FolderSearch)
+                                                        .on_click(move |_, _, _| {
+                                                            reveal_path_in_os(&p2);
+                                                        }),
+                                                )
+                                                .separator()
+                                                .item(
+                                                    PopupMenuItem::new(remove_lbl.clone())
+                                                        .icon(IconName::Close)
+                                                        .on_click(move |_, win, cx| {
+                                                            sh2.update(cx, |s, cx| {
+                                                                s.remove_recent_project(
+                                                                    &p3, win, cx,
+                                                                );
+                                                            });
+                                                        }),
+                                                )
+                                            },
+                                        )
+                                }),
+                        )
+                    })
+                    .when(!exists, |el| {
+                        el.child(
+                            div()
+                                .flex_shrink_0()
+                                .h_flex()
+                                .items_center()
+                                .gap_1p5()
+                                .child(
+                                    Button::new(("home-proj-row-locate", ix))
+                                        .outline()
+                                        .xsmall()
+                                        .label(self.t(&LocalizedMessage::new(
+                                            keys::HOME_PROJECTS_ROW_LOCATE,
+                                        )))
+                                        .on_click(cx.listener(move |this, _, win, cx| {
+                                            cx.stop_propagation();
+                                            this.relocate_missing_project(
+                                                path_locate.clone(),
+                                                win,
+                                                cx,
+                                            );
+                                        })),
+                                )
+                                .child(
+                                    Button::new(("home-proj-row-remove-missing", ix))
+                                        .ghost()
+                                        .xsmall()
+                                        .label(self.t(&LocalizedMessage::new(
+                                            keys::HOME_PROJECTS_ROW_REMOVE_RECENT,
+                                        )))
+                                        .on_click(cx.listener(move |this, _, win, cx| {
+                                            cx.stop_propagation();
+                                            this.remove_recent_project(
+                                                &path_remove_missing,
+                                                win,
+                                                cx,
+                                            );
+                                        })),
+                                ),
+                        )
+                    }),
             )
     }
 
-    fn render_project_row_new_btn(
-        ix: usize,
-        path_new: PathBuf,
+    fn render_projects_empty_guide(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let rows: Vec<(&'static str, LucideIcon, MessageKey, MessageKey)> = vec![
+            (
+                "projects-empty-ask",
+                LucideIcon::Sparkles,
+                keys::HOME_PROJECTS_EMPTY_ASK_TITLE,
+                keys::HOME_PROJECTS_EMPTY_ASK_DESC,
+            ),
+            (
+                "projects-empty-create",
+                LucideIcon::FilePlus,
+                keys::HOME_PROJECTS_EMPTY_CREATE_TITLE,
+                keys::HOME_PROJECTS_EMPTY_CREATE_DESC,
+            ),
+            (
+                "projects-empty-open",
+                LucideIcon::FolderOpen,
+                keys::HOME_PROJECTS_EMPTY_OPEN_TITLE,
+                keys::HOME_PROJECTS_EMPTY_OPEN_DESC,
+            ),
+            (
+                "projects-empty-adapt",
+                LucideIcon::FolderSync,
+                keys::HOME_PROJECTS_EMPTY_ADAPT_TITLE,
+                keys::HOME_PROJECTS_EMPTY_ADAPT_DESC,
+            ),
+        ];
+
+        div()
+            .w_full()
+            .v_flex()
+            .gap_3()
+            .pt_2()
+            .child(
+                div()
+                    .text_sm()
+                    .text_color(cx.theme().muted_foreground)
+                    .child(self.t(&LocalizedMessage::new(keys::HOME_PROJECTS_EMPTY_LEAD))),
+            )
+            .child(
+                div()
+                    .w_full()
+                    .rounded(cx.theme().radius_lg)
+                    .border_1()
+                    .border_color(cx.theme().border)
+                    .bg(cx.theme().secondary.opacity(0.4))
+                    .overflow_hidden()
+                    .v_flex()
+                    .children(rows.into_iter().enumerate().map(
+                        |(ix, (id, icon, title_key, desc_key))| {
+                            ListItem::new(id)
+                                .py_3()
+                                .px_4()
+                                .when(ix < 3, |el| el.border_b_1().border_color(cx.theme().border))
+                                .on_click(cx.listener(move |this, ev, win, cx| {
+                                    match ix {
+                                        0 => {
+                                            this.home_section = HomeSection::Compose;
+                                            cx.notify();
+                                        }
+                                        1 => this.open_new_project_modal(ev, win, cx),
+                                        2 => this.prompt_open_folder(ev, win, cx),
+                                        _ => this.open_convert_folder_view(cx),
+                                    }
+                                }))
+                                .child(
+                                    div()
+                                        .w_full()
+                                        .h_flex()
+                                        .items_center()
+                                        .justify_between()
+                                        .gap_3()
+                                        .child(
+                                            div()
+                                                .h_flex()
+                                                .items_center()
+                                                .gap_3()
+                                                .child(
+                                                    Icon::new(icon)
+                                                        .small()
+                                                        .text_color(cx.theme().muted_foreground),
+                                                )
+                                                .child(
+                                                    div()
+                                                        .v_flex()
+                                                        .child(
+                                                            div()
+                                                                .text_sm()
+                                                                .font_weight(FontWeight::MEDIUM)
+                                                                .text_color(cx.theme().foreground)
+                                                                .child(self.t(&LocalizedMessage::new(
+                                                                    title_key,
+                                                                ))),
+                                                        )
+                                                        .child(
+                                                            div()
+                                                                .text_xs()
+                                                                .text_color(
+                                                                    cx.theme().muted_foreground,
+                                                                )
+                                                                .child(self.t(&LocalizedMessage::new(
+                                                                    desc_key,
+                                                                ))),
+                                                        ),
+                                                ),
+                                        )
+                                        .child(
+                                            Icon::new(IconName::ChevronRight)
+                                                .xsmall()
+                                                .text_color(cx.theme().muted_foreground),
+                                        ),
+                                )
+                        },
+                    )),
+            )
+    }
+
+    pub(crate) fn remove_recent_project(
+        &mut self,
+        path: &std::path::Path,
+        window: &mut Window,
         cx: &mut Context<Self>,
-    ) -> impl IntoElement + use<> {
-        Button::new(("home-proj-row-new", ix))
-            .ghost()
-            .xsmall()
-            .icon(IconName::Plus)
-            .tooltip("New conversation")
-            .on_click(cx.listener(move |this, _, win, cx| {
-                this.select_home_project(Some(path_new.clone()), cx);
-                let kind = this.agent_panel.current_thread().map_or(
-                    folio_agent::infrastructure::threads::ThreadKind::FolioAgent,
-                    |t| t.kind.clone(),
-                );
-                this.start_new_agent_thread_kind(&kind, win, cx);
-                this.home_section = HomeSection::Compose;
+    ) {
+        let Some(pos) = self
+            .config
+            .general
+            .recent_workspaces
+            .iter()
+            .position(|p| p == path)
+        else {
+            return;
+        };
+        let removed_path = self.config.general.recent_workspaces.remove(pos);
+        if self.home_selected_project.as_deref() == Some(path) {
+            self.home_selected_project = None;
+        }
+        let _ = self.config.save_global();
+        cx.notify();
+
+        let name = removed_path
+            .file_name()
+            .map_or_else(|| removed_path.display().to_string(), |n| n.to_string_lossy().into_owned());
+        let title = self.t(
+            &LocalizedMessage::new(keys::HOME_PROJECTS_REMOVED_TITLE).with_arg("name", name),
+        );
+        let desc = self.t(
+            &LocalizedMessage::new(keys::HOME_PROJECTS_REMOVED_DESC)
+                .with_arg("path", removed_path.display().to_string()),
+        );
+        let undo_label = self.t(&LocalizedMessage::new(keys::HOME_PROJECTS_REMOVED_UNDO));
+        let shell_entity = cx.entity();
+        let restore_path = removed_path.clone();
+
+        let notif = Notification::success(desc).title(title).action(move |_, _, cx| {
+            let shell = shell_entity.clone();
+            let path_to_restore = restore_path.clone();
+            let n_entity = cx.entity();
+            Button::new("recent-removed-undo")
+                .outline()
+                .xsmall()
+                .label(undo_label.clone())
+                .on_click(move |_, _win, cx| {
+                    shell.update(cx, |s, cx| {
+                        if !s.config.general.recent_workspaces.contains(&path_to_restore) {
+                            let idx = pos.min(s.config.general.recent_workspaces.len());
+                            s.config
+                                .general
+                                .recent_workspaces
+                                .insert(idx, path_to_restore.clone());
+                            let _ = s.config.save_global();
+                            cx.notify();
+                        }
+                    });
+                    n_entity.update(cx, |toast, cx| {
+                        toast.dismiss(_win, cx);
+                    });
+                })
+        });
+        window.push_notification(notif, cx);
+    }
+
+    pub(crate) fn relocate_missing_project(
+        &mut self,
+        old_path: PathBuf,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let prompt_title = self.t(&LocalizedMessage::new(keys::HOME_PROJECTS_MISSING_LOCATE_BTN));
+        let rx = cx.prompt_for_paths(PathPromptOptions {
+            files: false,
+            directories: true,
+            multiple: false,
+            prompt: Some(prompt_title),
+        });
+        cx.spawn_in(window, async move |this, cx| {
+            let Ok(Ok(Some(paths))) = rx.await else {
+                return;
+            };
+            let Some(new_path) = paths.into_iter().next() else {
+                return;
+            };
+            let _ = this.update_in(cx, |shell, window, cx| {
+                if let Some(pos) = shell
+                    .config
+                    .general
+                    .recent_workspaces
+                    .iter()
+                    .position(|p| p == &old_path)
+                {
+                    shell.config.general.recent_workspaces[pos] = new_path.clone();
+                } else {
+                    shell.config.general.record_recent_workspace(&new_path);
+                }
+                if shell.home_selected_project.as_deref() == Some(old_path.as_path()) {
+                    shell.home_selected_project = Some(new_path.clone());
+                }
+                let _ = shell.config.save_global();
+                shell.ensure_home_project_thumbnail(&new_path, cx);
                 cx.notify();
-            }))
+
+                let name = new_path.file_name().map_or_else(
+                    || new_path.display().to_string(),
+                    |n| n.to_string_lossy().into_owned(),
+                );
+                let title = shell.t(
+                    &LocalizedMessage::new(keys::HOME_PROJECTS_RELOCATED_TITLE)
+                        .with_arg("name", name)
+                        .with_arg("path", new_path.display().to_string()),
+                );
+                let desc = shell.t(&LocalizedMessage::new(keys::HOME_PROJECTS_RELOCATED_DESC));
+                let open_label =
+                    shell.t(&LocalizedMessage::new(keys::HOME_PROJECTS_RELOCATED_OPEN));
+                let shell_entity = cx.entity();
+                let open_target = new_path.clone();
+
+                let notif = Notification::success(desc).title(title).action(move |_, _, cx| {
+                    let shell = shell_entity.clone();
+                    let target = open_target.clone();
+                    let n_entity = cx.entity();
+                    Button::new("recent-relocated-open")
+                        .outline()
+                        .xsmall()
+                        .label(open_label.clone())
+                        .on_click(move |_, win, cx| {
+                            shell.update(cx, |s, cx| {
+                                s.load_workspace(&target, win, cx);
+                                s.editor_workspace_mode = true;
+                                cx.notify();
+                            });
+                            n_entity.update(cx, |toast, cx| {
+                                toast.dismiss(win, cx);
+                            });
+                        })
+                });
+                window.push_notification(notif, cx);
+            });
+        })
+        .detach();
+    }
+
+    pub(crate) fn open_missing_project_dialog(
+        &mut self,
+        path: PathBuf,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let shell_entity = cx.entity();
+        window.open_dialog(cx, move |dialog, _, cx| {
+            let (title, desc, remove_lbl, cancel_lbl, locate_lbl) = {
+                let s = shell_entity.read(cx);
+                let name = path.file_name().map_or_else(
+                    || path.display().to_string(),
+                    |n| n.to_string_lossy().into_owned(),
+                );
+                (
+                    s.t(&LocalizedMessage::new(keys::HOME_PROJECTS_MISSING_TITLE)
+                        .with_arg("name", name)),
+                    s.t(&LocalizedMessage::new(keys::HOME_PROJECTS_MISSING_DESC)
+                        .with_arg("path", path.display().to_string())),
+                    s.t(&LocalizedMessage::new(keys::HOME_PROJECTS_ROW_REMOVE_RECENT)),
+                    s.t(&LocalizedMessage::new(keys::CONVERT_BTN_CANCEL)),
+                    s.t(&LocalizedMessage::new(keys::HOME_PROJECTS_MISSING_LOCATE_BTN)),
+                )
+            };
+
+            let shell_remove = shell_entity.clone();
+            let path_remove = path.clone();
+            let shell_locate = shell_entity.clone();
+            let path_locate = path.clone();
+
+            dialog
+                .title(title)
+                .w(px(460.0))
+                .child(
+                    div()
+                        .py_1()
+                        .text_sm()
+                        .text_color(cx.theme().muted_foreground)
+                        .child(desc),
+                )
+                .footer(
+                    div()
+                        .w_full()
+                        .h_flex()
+                        .items_center()
+                        .justify_between()
+                        .gap_2()
+                        .child(
+                            Button::new("missing-proj-remove")
+                                .ghost()
+                                .small()
+                                .label(remove_lbl)
+                                .on_click(move |_, win, cx| {
+                                    win.close_dialog(cx);
+                                    shell_remove.update(cx, |s, cx| {
+                                        s.remove_recent_project(&path_remove, win, cx);
+                                    });
+                                }),
+                        )
+                        .child(
+                            div()
+                                .h_flex()
+                                .gap_2()
+                                .child(
+                                    Button::new("missing-proj-cancel")
+                                        .ghost()
+                                        .small()
+                                        .label(cancel_lbl)
+                                        .on_click(|_, win, cx| {
+                                            win.close_dialog(cx);
+                                        }),
+                                )
+                                .child(
+                                    Button::new("missing-proj-locate")
+                                        .primary()
+                                        .small()
+                                        .icon(IconName::FolderOpen)
+                                        .label(locate_lbl)
+                                        .on_click(move |_, win, cx| {
+                                            win.close_dialog(cx);
+                                            shell_locate.update(cx, |s, cx| {
+                                                s.relocate_missing_project(
+                                                    path_locate.clone(),
+                                                    win,
+                                                    cx,
+                                                );
+                                            });
+                                        }),
+                                ),
+                        ),
+                )
+        });
     }
 
     fn render_project_thumb_box(
@@ -1021,6 +1531,15 @@ fn resolve_project_markdown_entry(ws_root: &std::path::Path) -> Option<PathBuf> 
         .collect();
     mds.sort();
     mds.into_iter().next()
+}
+
+fn reveal_path_in_os(path: &std::path::Path) {
+    #[cfg(target_os = "macos")]
+    let _ = std::process::Command::new("open").arg(path).spawn();
+    #[cfg(target_os = "windows")]
+    let _ = std::process::Command::new("explorer").arg(path).spawn();
+    #[cfg(all(not(target_os = "macos"), not(target_os = "windows")))]
+    let _ = std::process::Command::new("xdg-open").arg(path).spawn();
 }
 
 fn render_markdown_first_page_png(

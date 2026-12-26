@@ -262,6 +262,179 @@ impl FolioShell {
         if let Some(conflict_doc) = self.pending_conflict_dialogs.pop_front() {
             self.open_external_conflict_dialog(conflict_doc, window, cx);
         }
+
+        while let Some(diag) = self.pending_typst_block_toasts.pop_front() {
+            self.push_typst_block_toast(&diag, window, cx);
+        }
+    }
+
+    fn push_typst_block_toast(
+        &self,
+        diag: &folio_kernel::Diagnostic,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let title = self.t(diag.message());
+        let doc_path = diag.document_id().as_str().to_owned();
+        let line_num = self
+            .workspace
+            .as_ref()
+            .and_then(|ws| ws.buffer(diag.document_id()))
+            .map_or(1, |b| {
+                let text = b.text();
+                let start = diag.span().start().min(text.len());
+                text[..start].bytes().filter(|&ch| ch == b'\n').count() + 1
+            });
+        let hint_text = diag
+            .hint()
+            .map(|h| self.t(h).to_string())
+            .unwrap_or_default();
+
+        if diag.message().key() == &keys::TYPST_BLOCK_MISSING_PKG {
+            let see_lbl = self.t(&LocalizedMessage::new(keys::TYPST_BLOCK_ACTION_SEE_EXAMPLE));
+            let shell_ent = cx.entity();
+            let notif = Notification::error(hint_text)
+                .title(title)
+                .action(move |_, _, cx| {
+                    let sh = shell_ent.clone();
+                    let n_ent = cx.entity();
+                    Button::new("typst-pkg-see-example")
+                        .outline()
+                        .small()
+                        .label(see_lbl.clone())
+                        .on_click(move |_, win, cx| {
+                            sh.update(cx, |s, cx| {
+                                s.open_typst_table_example_dialog(win, cx);
+                            });
+                            n_ent.update(cx, |t, cx| t.dismiss(win, cx));
+                        })
+                });
+            window.push_notification(notif, cx);
+        } else if diag.message().key() == &keys::TYPST_BLOCK_UNKNOWN_FIELD
+            && let Some(suggestion) = diag
+                .hint()
+                .and_then(|h| h.args().iter().find(|(k, _)| *k == "suggestion"))
+                .map(|(_, v)| match v {
+                    folio_kernel::i18n::MessageArg::Text(s) => s.to_string(),
+                    folio_kernel::i18n::MessageArg::Integer(n) => n.to_string(),
+                    folio_kernel::i18n::MessageArg::Float(f) => f.to_string(),
+                })
+        {
+            let desc = format!("{doc_path}, línea {line_num}. {hint_text}");
+            let fix_lbl = self.t(
+                &LocalizedMessage::new(keys::TYPST_BLOCK_ACTION_FIX_FIELD)
+                    .with_arg("suggestion", suggestion.clone()),
+            );
+            let shell_ent = cx.entity();
+            let target_doc = diag.document_id().clone();
+            let span = diag.span();
+            let notif = Notification::error(desc)
+                .title(title)
+                .action(move |_, _, cx| {
+                    let sh = shell_ent.clone();
+                    let doc = target_doc.clone();
+                    let repl = suggestion.clone();
+                    let n_ent = cx.entity();
+                    Button::new("typst-field-quick-fix")
+                        .outline()
+                        .small()
+                        .label(fix_lbl.clone())
+                        .on_click(move |_, win, cx| {
+                            sh.update(cx, |s, cx| {
+                                if let Some(ws) = &mut s.workspace
+                                    && let Some(buf) = ws.buffer(&doc)
+                                {
+                                    let text = buf.text();
+                                    let start = span.start().min(text.len());
+                                    let end = span.end().min(text.len());
+                                    let mut updated = String::with_capacity(text.len() + 8);
+                                    updated.push_str(&text[..start]);
+                                    updated.push_str(&repl);
+                                    updated.push_str(&text[end..]);
+                                    s.syncing_editor = true;
+                                    for pe in s.pane_editors.values() {
+                                        if pe.doc_id.as_ref() == Some(&doc) {
+                                            pe.editor.update(cx, |st, cx| {
+                                                st.replace_all(updated.clone(), win, cx);
+                                            });
+                                        }
+                                    }
+                                    s.syncing_editor = false;
+                                }
+                            });
+                            n_ent.update(cx, |t, cx| t.dismiss(win, cx));
+                        })
+                });
+            window.push_notification(notif, cx);
+        } else {
+            let desc = format!("{doc_path}, línea {line_num}. {hint_text}");
+            let send_lbl = self.t(&LocalizedMessage::new(keys::TYPST_BLOCK_ACTION_SEND_AGENT));
+            let shell_ent = cx.entity();
+            let diag_summary = format!("{title} ({doc_path}:{line_num}): {hint_text}");
+            let notif = Notification::error(desc)
+                .title(title)
+                .action(move |_, _, cx| {
+                    let sh = shell_ent.clone();
+                    let txt = diag_summary.clone();
+                    let n_ent = cx.entity();
+                    Button::new("typst-block-send-agent")
+                        .outline()
+                        .small()
+                        .label(send_lbl.clone())
+                        .on_click(move |_, win, cx| {
+                            sh.update(cx, |s, cx| {
+                                s.send_diagnostics_to_active_agent(&txt, win, cx);
+                            });
+                            n_ent.update(cx, |t, cx| t.dismiss(win, cx));
+                        })
+                });
+            window.push_notification(notif, cx);
+        }
+    }
+
+    fn open_typst_table_example_dialog(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let title = self.t(&LocalizedMessage::new(keys::TYPST_BLOCK_EXAMPLE_TITLE));
+        let close_lbl = self.t(&LocalizedMessage::new(keys::AGENT_MIGRATION_REVIEW_CLOSE));
+        let example = "\
+```{=typst}
+#table(
+  columns: 3,
+  table.header([Edificio], [Cerradas], [Abiertas]),
+  table.cell(colspan: 2)[Resumen combinado], [Valor],
+  [Norte], [1 480], [610],
+)
+```";
+        window.open_dialog(cx, move |dialog, _, cx| {
+            dialog
+                .title(title.clone())
+                .w(px(500.0))
+                .child(
+                    div()
+                        .p_3()
+                        .rounded(cx.theme().radius)
+                        .border_1()
+                        .border_color(cx.theme().border)
+                        .bg(cx.theme().secondary.opacity(0.4))
+                        .text_xs()
+                        .text_color(cx.theme().foreground)
+                        .child(example),
+                )
+                .footer(
+                    div().w_full().h_flex().justify_end().child(
+                        Button::new("typst-example-close")
+                            .primary()
+                            .small()
+                            .label(close_lbl.clone())
+                            .on_click(|_, win, cx| {
+                                win.close_dialog(cx);
+                            }),
+                    ),
+                )
+        });
     }
 
     #[expect(clippy::too_many_lines)]

@@ -99,7 +99,7 @@ impl FolioShell {
                 Arc::new(build_typst_resolver(workspace, doc_dir));
             let ws_root = workspace.root().to_path_buf();
             let analyzer_cfg = self.config.analyzer.clone();
-            let diags = default_analyzer()
+            let diags: Vec<folio_kernel::Diagnostic> = default_analyzer()
                 .analyze(&snapshot, resolver_arc.as_ref(), &[])
                 .into_iter()
                 .filter(|d| match d.code().as_str() {
@@ -112,6 +112,27 @@ impl FolioShell {
                 })
                 .collect();
             if is_active {
+                let prefix = format!("{}:", doc_id.as_str());
+                let active_keys: std::collections::HashSet<String> = diags
+                    .iter()
+                    .filter(|d| d.code().as_str() == "folio.typst_block_error")
+                    .map(|d| format!("{}:{}:{}", d.document_id().as_str(), d.span().start(), d.span().end()))
+                    .collect();
+                self.notified_typst_block_keys
+                    .retain(|k| !k.starts_with(&prefix) || active_keys.contains(k));
+                for d in &diags {
+                    if d.code().as_str() == "folio.typst_block_error" {
+                        let k = format!(
+                            "{}:{}:{}",
+                            d.document_id().as_str(),
+                            d.span().start(),
+                            d.span().end()
+                        );
+                        if self.notified_typst_block_keys.insert(k) {
+                            self.pending_typst_block_toasts.push_back(d.clone());
+                        }
+                    }
+                }
                 self.diagnostics = diags;
                 self.sync_all_editor_diagnostics(cx);
             }

@@ -13,6 +13,7 @@ use gpui_kit::gpui::{
 };
 use std::collections::BTreeSet;
 use std::path::Path;
+use std::time::Instant;
 
 use super::{DraggedTab, PaneEditor, editor_language_for};
 
@@ -23,6 +24,9 @@ impl FolioShell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if self.config.editor.effective_auto_save_mode() != AutoSaveMode::Off {
+            self.save_all_dirty_buffers(cx);
+        }
         let Some(workspace) = &mut self.workspace else {
             return;
         };
@@ -320,19 +324,28 @@ impl FolioShell {
             return;
         }
         let mut saved_any = false;
-        let mut first_error = None;
+        let mut first_error: Option<(DocumentId, String)> = None;
         for doc_id in dirty_ids {
+            if self.external_conflicts.contains_key(&doc_id) {
+                continue;
+            }
             match workspace.save_document(&doc_id) {
-                Ok(()) => saved_any = true,
-                Err(err) if first_error.is_none() => first_error = Some(err.to_string()),
+                Ok(()) => {
+                    saved_any = true;
+                    self.recent_self_saved.insert(doc_id, Instant::now());
+                }
+                Err(err) if first_error.is_none() => {
+                    first_error = Some((doc_id, err.to_string()));
+                }
                 Err(_) => {}
             }
         }
-        if let Some(reason) = first_error {
+        if let Some((err_doc, reason)) = first_error {
             self.status_error = Some(
-                self.t(&LocalizedMessage::new(keys::EDITOR_SAVE_FAILED).with_arg("reason", reason))
+                self.t(&LocalizedMessage::new(keys::EDITOR_SAVE_FAILED).with_arg("reason", reason.clone()))
                     .to_string(),
             );
+            self.pending_save_error_toast = Some((err_doc, reason));
         } else if saved_any {
             self.status_error = None;
         }
@@ -351,6 +364,9 @@ impl FolioShell {
         match workspace.save_document(doc_id) {
             Ok(()) => {
                 self.status_error = None;
+                self.external_conflicts.remove(doc_id);
+                self.recent_self_saved
+                    .insert(doc_id.clone(), Instant::now());
                 let abs_path = workspace.root().join(doc_id.as_str());
                 let text = workspace
                     .buffer(doc_id)
@@ -359,14 +375,57 @@ impl FolioShell {
                 self.notify_lsp_document(&abs_path, &text, true, cx);
             }
             Err(err) => {
+                let reason = err.to_string();
                 self.status_error = Some(
                     self.t(&LocalizedMessage::new(keys::EDITOR_SAVE_FAILED)
-                        .with_arg("reason", err.to_string()))
+                        .with_arg("reason", reason.clone()))
                         .to_string(),
                 );
+                self.pending_save_error_toast = Some((doc_id.clone(), reason));
             }
         }
         cx.notify();
+    }
+
+    pub(crate) fn save_document_copy(
+        &mut self,
+        doc_id: DocumentId,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(ws) = &self.workspace else {
+            return;
+        };
+        let Some(text) = ws
+            .buffer(&doc_id)
+            .map(folio_authoring::workspace::DocumentBuffer::text)
+        else {
+            return;
+        };
+        let default_dir = ws.root().to_path_buf();
+        let suggested = Path::new(doc_id.as_str())
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("copy.md")
+            .to_owned();
+        let rx = cx.prompt_for_new_path(&default_dir, Some(&suggested));
+        cx.spawn_in(window, async move |this, cx| {
+            let Ok(Ok(Some(dest))) = rx.await else {
+                return;
+            };
+            if let Err(err) = std::fs::write(&dest, text.as_bytes()) {
+                let _ = this.update(cx, |shell, cx| {
+                    shell.pending_save_error_toast = Some((doc_id, err.to_string()));
+                    cx.notify();
+                });
+            } else {
+                let _ = this.update(cx, |shell, cx| {
+                    shell.status_error = None;
+                    cx.notify();
+                });
+            }
+        })
+        .detach();
     }
 
     pub(crate) fn active_is_dirty(&self) -> bool {

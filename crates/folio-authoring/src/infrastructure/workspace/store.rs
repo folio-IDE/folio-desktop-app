@@ -292,6 +292,24 @@ impl Workspace {
         false
     }
 
+    /// Force-reloads a buffer from disk even when it has unsaved edits (used after user confirms
+    /// keeping the on-disk version in a conflict dialog).
+    pub fn reload_buffer_force(&mut self, id: &DocumentId) -> bool {
+        let Some(buffer) = self.buffers.get(id) else {
+            return false;
+        };
+        let target = self.root.join(buffer.path());
+        let Ok(disk_text) = fs::read_to_string(target) else {
+            return false;
+        };
+        if let Some(buffer) = self.buffers.get_mut(id) {
+            buffer.set_text(&disk_text);
+            buffer.mark_saved();
+            return true;
+        }
+        false
+    }
+
     /// Reloads all open, unmodified buffers whose on-disk contents changed externally.
     pub fn reload_all_clean_buffers(&mut self) -> Vec<DocumentId> {
         let ids: Vec<DocumentId> = self.buffers.keys().cloned().collect();

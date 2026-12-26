@@ -284,6 +284,11 @@ impl FolioShell {
         self.pane_preview_scrolls.clear();
         self.doc_previews.clear();
         self.pending_editor_reloads.clear();
+        self.external_conflicts.clear();
+        self.pending_conflict_dialogs.clear();
+        self.pending_external_notices.clear();
+        self.recent_self_saved.clear();
+        self.pending_save_error_toast = None;
         self.diagnostics.clear();
         self.preview = PreviewContent::Empty;
         self.status_error = None;

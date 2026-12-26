@@ -991,6 +991,46 @@ pub const HOME_PROJECTS_SEARCH_NO_RESULTS: MessageKey =
 /// Home Projects search empty: clear search button.
 pub const HOME_PROJECTS_SEARCH_CLEAR: MessageKey =
     MessageKey::from_static("home.projects.search.clear");
+/// Status bar: saving in progress.
+pub const EDITOR_STATUS_SAVING: MessageKey = MessageKey::from_static("editor.status.saving");
+/// Status bar: external conflict on unsaved file.
+pub const EDITOR_STATUS_CONFLICT: MessageKey = MessageKey::from_static("editor.status.conflict");
+/// Save error notification: title (`file`).
+pub const EDITOR_SAVE_ERROR_TITLE: MessageKey =
+    MessageKey::from_static("editor.save_error.title");
+/// Save error notification: description (`reason`).
+pub const EDITOR_SAVE_ERROR_DESC: MessageKey = MessageKey::from_static("editor.save_error.desc");
+/// Save error notification: retry button.
+pub const EDITOR_SAVE_ERROR_RETRY: MessageKey =
+    MessageKey::from_static("editor.save_error.retry");
+/// Save error notification: save a copy button.
+pub const EDITOR_SAVE_ERROR_SAVE_COPY: MessageKey =
+    MessageKey::from_static("editor.save_error.save_copy");
+/// External update notification: title (`file`).
+pub const EDITOR_EXTERNAL_UPDATED_TITLE: MessageKey =
+    MessageKey::from_static("editor.external_updated.title");
+/// External update notification: description.
+pub const EDITOR_EXTERNAL_UPDATED_DESC: MessageKey =
+    MessageKey::from_static("editor.external_updated.desc");
+/// External conflict dialog: title (`file`).
+pub const EDITOR_CONFLICT_TITLE: MessageKey = MessageKey::from_static("editor.conflict.title");
+/// External conflict dialog: description.
+pub const EDITOR_CONFLICT_DESC: MessageKey = MessageKey::from_static("editor.conflict.desc");
+/// External conflict dialog: local column title.
+pub const EDITOR_CONFLICT_LOCAL_TITLE: MessageKey =
+    MessageKey::from_static("editor.conflict.local_title");
+/// External conflict dialog: disk column title.
+pub const EDITOR_CONFLICT_DISK_TITLE: MessageKey =
+    MessageKey::from_static("editor.conflict.disk_title");
+/// External conflict dialog: decide later button.
+pub const EDITOR_CONFLICT_DECIDE_LATER: MessageKey =
+    MessageKey::from_static("editor.conflict.decide_later");
+/// External conflict dialog: use file's version button.
+pub const EDITOR_CONFLICT_USE_DISK: MessageKey =
+    MessageKey::from_static("editor.conflict.use_disk");
+/// External conflict dialog: use local version button.
+pub const EDITOR_CONFLICT_USE_LOCAL: MessageKey =
+    MessageKey::from_static("editor.conflict.use_local");
 /// Convert Folder: breadcrumb.
 pub const CONVERT_BREADCRUMB: MessageKey = MessageKey::from_static("convert.breadcrumb");
 /// Convert Folder: page title.

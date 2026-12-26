@@ -1031,6 +1031,42 @@ pub const EDITOR_CONFLICT_USE_DISK: MessageKey =
 /// External conflict dialog: use local version button.
 pub const EDITOR_CONFLICT_USE_LOCAL: MessageKey =
     MessageKey::from_static("editor.conflict.use_local");
+/// Typst block diagnostic: unclosed delimiter (`delimiter`).
+pub const TYPST_BLOCK_UNCLOSED_DELIMITER: MessageKey =
+    MessageKey::from_static("typst.block.unclosed_delimiter");
+/// Typst block diagnostic: unclosed delimiter hint.
+pub const TYPST_BLOCK_UNCLOSED_HINT: MessageKey =
+    MessageKey::from_static("typst.block.unclosed_hint");
+/// Typst block diagnostic: missing preview package (`package`).
+pub const TYPST_BLOCK_MISSING_PKG: MessageKey =
+    MessageKey::from_static("typst.block.missing_pkg");
+/// Typst block diagnostic: missing tablex package hint.
+pub const TYPST_BLOCK_MISSING_TABLEX_HINT: MessageKey =
+    MessageKey::from_static("typst.block.missing_tablex_hint");
+/// Typst block diagnostic: missing generic package hint.
+pub const TYPST_BLOCK_MISSING_PKG_HINT: MessageKey =
+    MessageKey::from_static("typst.block.missing_pkg_hint");
+/// Typst block diagnostic: unknown field typo (`field`).
+pub const TYPST_BLOCK_UNKNOWN_FIELD: MessageKey =
+    MessageKey::from_static("typst.block.unknown_field");
+/// Typst block diagnostic: unknown field typo hint (`suggestion`).
+pub const TYPST_BLOCK_UNKNOWN_FIELD_HINT: MessageKey =
+    MessageKey::from_static("typst.block.unknown_field_hint");
+/// Typst block diagnostic: compile error (`reason`).
+pub const TYPST_BLOCK_COMPILE_ERROR: MessageKey =
+    MessageKey::from_static("typst.block.compile_error");
+/// Typst block action: see how to write native Typst table.
+pub const TYPST_BLOCK_ACTION_SEE_EXAMPLE: MessageKey =
+    MessageKey::from_static("typst.block.action.see_example");
+/// Typst block action: quick-fix field typo (`suggestion`).
+pub const TYPST_BLOCK_ACTION_FIX_FIELD: MessageKey =
+    MessageKey::from_static("typst.block.action.fix_field");
+/// Typst block action: send diagnostic to active agent.
+pub const TYPST_BLOCK_ACTION_SEND_AGENT: MessageKey =
+    MessageKey::from_static("typst.block.action.send_agent");
+/// Typst block example dialog title.
+pub const TYPST_BLOCK_EXAMPLE_TITLE: MessageKey =
+    MessageKey::from_static("typst.block.example_title");
 /// Convert Folder: breadcrumb.
 pub const CONVERT_BREADCRUMB: MessageKey = MessageKey::from_static("convert.breadcrumb");
 /// Convert Folder: page title.

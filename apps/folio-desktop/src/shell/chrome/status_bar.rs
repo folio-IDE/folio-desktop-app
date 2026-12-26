@@ -24,15 +24,25 @@ use super::{FolioShell, SidebarMode};
 impl FolioShell {
     #[expect(clippy::too_many_lines)]
     pub(crate) fn render_status_bar(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let state_label = if let Some(err) = &self.status_error {
+        let active_doc = self.active_doc();
+        let has_conflict = active_doc
+            .as_ref()
+            .is_some_and(|id| self.external_conflicts.contains_key(id));
+        let state_label = if has_conflict {
+            self.t(&LocalizedMessage::new(keys::EDITOR_STATUS_CONFLICT))
+        } else if let Some(err) = &self.status_error {
             SharedString::from(err.clone())
-        } else if self.active_doc().is_some() {
-            let key = if self.active_is_dirty() {
-                keys::EDITOR_UNSAVED
+        } else if active_doc.is_some() {
+            if self.autosave_task.is_some() && self.active_is_dirty() {
+                self.t(&LocalizedMessage::new(keys::EDITOR_STATUS_SAVING))
             } else {
-                keys::EDITOR_SAVED
-            };
-            self.t(&LocalizedMessage::new(key))
+                let key = if self.active_is_dirty() {
+                    keys::EDITOR_UNSAVED
+                } else {
+                    keys::EDITOR_SAVED
+                };
+                self.t(&LocalizedMessage::new(key))
+            }
         } else {
             self.t(&LocalizedMessage::new(keys::SHELL_STATUS_READY))
         };

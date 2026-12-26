@@ -209,8 +209,19 @@ impl FolioShell {
                 if in_new_window {
                     crate::open_folio_window(Some(root), cx);
                 } else {
-                    shell.load_workspace(&root, window, cx);
-                    shell.editor_workspace_mode = true;
+                    let report =
+                        folio_agent::application::migration::inspect_workspace_structure(&root);
+                    if report.is_folio_compliant {
+                        shell.load_workspace(&root, window, cx);
+                        shell.editor_workspace_mode = true;
+                    } else {
+                        let scan =
+                            folio_agent::application::migration::scan_folder_for_conversion(&root);
+                        shell.convert_folder_path = Some(root);
+                        shell.convert_folder_scan = Some(scan);
+                        shell.convert_folder_offline_files.clear();
+                        shell.open_convert_folder_view(cx);
+                    }
                     cx.notify();
                 }
             });

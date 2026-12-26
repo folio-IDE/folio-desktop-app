@@ -200,7 +200,12 @@ impl FolioShell {
             }
         }
         let mut remaining: Vec<_> = by_path.into_iter().collect();
-        remaining.sort_by(|a, b| a.0.cmp(&b.0));
+        remaining.sort_by(|a, b| {
+            crate::authoring::views::editor_area::compare_by_part_and_name(
+                &a.0.to_string_lossy(),
+                &b.0.to_string_lossy(),
+            )
+        });
         for (rel, is_md) in remaining {
             let included = !has_saved_order && !is_pandoc_template(&rel, is_md);
             ordered.push(PdfBundleEntry {

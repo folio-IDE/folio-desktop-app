@@ -86,6 +86,9 @@ pub struct GeneralConfig {
     /// Check GitHub Releases automatically in the background for newer Folio versions.
     #[serde(default = "default_true")]
     pub auto_update_enabled: bool,
+    /// Ask for confirmation before deleting a file or folder in the explorer.
+    #[serde(default = "default_true")]
+    pub confirm_before_delete: bool,
 }
 
 impl GeneralConfig {
@@ -124,6 +127,7 @@ impl Default for GeneralConfig {
             inline_blame_enabled: true,
             window_controls_layout: WindowControlsLayout::default(),
             auto_update_enabled: true,
+            confirm_before_delete: true,
         }
     }
 }

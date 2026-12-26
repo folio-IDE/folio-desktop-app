@@ -6,9 +6,8 @@ use folio_settings::i18n::LocalizedMessage;
 use folio_settings::i18n::locales::keys;
 use gpui_kit::assets::IconName as LucideIcon;
 use gpui_kit::base::StyledExt as _;
-use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::Input;
-use gpui_kit::component::{ActiveTheme as _, Icon, IconName, Sizable as _};
+use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _};
 use gpui_kit::gpui::{
     ClipboardItem, Context, ElementId, FontWeight, InteractiveElement as _, IntoElement,
     ParentElement as _, Pixels, Point, SharedString, StatefulInteractiveElement as _, Styled as _,
@@ -102,114 +101,6 @@ impl FolioShell {
                     .overflow_y_scroll()
                     .child(content),
             )
-    }
-
-    pub(crate) fn render_explorer_prompt_bar(
-        &self,
-        prompt: &ExplorerPromptKind,
-        cx: &mut Context<Self>,
-    ) -> impl IntoElement {
-        if let ExplorerPromptKind::DeleteConfirm { target, .. } = prompt {
-            let name = target
-                .file_name()
-                .map_or_else(|| target.display().to_string(), |n| n.to_string_lossy().into_owned());
-            return div()
-                .w_full()
-                .v_flex()
-                .gap_1p5()
-                .p_2()
-                .rounded(cx.theme().radius)
-                .border_1()
-                .border_color(cx.theme().danger.opacity(0.6))
-                .bg(cx.theme().danger.opacity(0.1))
-                .child(
-                    div()
-                        .text_xs()
-                        .text_color(cx.theme().foreground)
-                        .truncate()
-                        .child(format!("Delete \"{name}\"?")),
-                )
-                .child(
-                    div()
-                        .h_flex()
-                        .justify_end()
-                        .gap_1()
-                        .child(
-                            Button::new("explorer-delete-cancel")
-                                .ghost()
-                                .xsmall()
-                                .label("Cancel")
-                                .on_click(cx.listener(|this, _, _, cx| {
-                                    this.cancel_explorer_prompt(cx);
-                                })),
-                        )
-                        .child(
-                            Button::new("explorer-delete-confirm")
-                                .danger()
-                                .xsmall()
-                                .label("Delete")
-                                .on_click(cx.listener(|this, _, win, cx| {
-                                    this.confirm_explorer_prompt(win, cx);
-                                })),
-                        ),
-                )
-                .into_any_element();
-        }
-
-        let heading = match prompt {
-            ExplorerPromptKind::NewFile { parent_dir } => {
-                if parent_dir.as_os_str().is_empty() {
-                    "New File".to_owned()
-                } else {
-                    format!("New File in {}/", parent_dir.display())
-                }
-            }
-            ExplorerPromptKind::NewFolder { parent_dir } => {
-                if parent_dir.as_os_str().is_empty() {
-                    "New Folder".to_owned()
-                } else {
-                    format!("New Folder in {}/", parent_dir.display())
-                }
-            }
-            ExplorerPromptKind::Rename { target, .. } => {
-                format!("Rename {}", target.display())
-            }
-            ExplorerPromptKind::DeleteConfirm { .. } => unreachable!(),
-        };
-
-        div()
-            .w_full()
-            .v_flex()
-            .gap_1()
-            .p_1p5()
-            .rounded(cx.theme().radius)
-            .border_1()
-            .border_color(cx.theme().primary.opacity(0.5))
-            .bg(cx.theme().background)
-            .child(
-                div()
-                    .h_flex()
-                    .items_center()
-                    .justify_between()
-                    .child(
-                        div()
-                            .text_xs()
-                            .text_color(cx.theme().muted_foreground)
-                            .truncate()
-                            .child(heading),
-                    )
-                    .child(
-                        Button::new("explorer-prompt-cancel")
-                            .ghost()
-                            .xsmall()
-                            .icon(IconName::Close)
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.cancel_explorer_prompt(cx);
-                            })),
-                    ),
-            )
-            .child(Input::new(&self.explorer_input).small())
-            .into_any_element()
     }
 
     #[expect(clippy::too_many_lines)]
@@ -381,13 +272,8 @@ impl FolioShell {
                 LucideIcon::Trash,
                 "Delete…",
                 true,
-                Box::new(cx.listener(move |this, _, _, cx| {
-                    this.explorer_context_menu = None;
-                    this.explorer_prompt = Some(ExplorerPromptKind::DeleteConfirm {
-                        target: p_del.clone(),
-                        is_dir,
-                    });
-                    cx.notify();
+                Box::new(cx.listener(move |this, _, win, cx| {
+                    this.request_delete_explorer_path(&p_del, is_dir, win, cx);
                 })),
             ));
 

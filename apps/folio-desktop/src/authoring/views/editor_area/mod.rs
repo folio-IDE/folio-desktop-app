@@ -11,7 +11,10 @@ pub(crate) use self::assets_catalog::{
     AssetCatalogItem, AssetsFormatFilter, scan_workspace_assets,
 };
 pub(crate) use self::diagrams_studio::{DiagramKind, DiagramOutputFormat, DiagramsRightTab};
-pub(crate) use self::project_settings::{ProjectOrderFileItem, has_uncommitted_order_change};
+pub(crate) use self::project_settings::{
+    ProjectOrderFileItem, compare_by_part_and_name, describe_uncommitted_order_change,
+    is_orderable_doc_path,
+};
 use crate::authoring::pane_tree::PaneTab;
 use crate::authoring::preview::render_preview_pane;
 use crate::avatars::{AvatarEntry, normalize_email};

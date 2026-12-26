@@ -14,17 +14,63 @@ use folio_vcs::domain::FileStatus;
 use gpui_kit::assets::IconName as LucideIcon;
 use gpui_kit::base::StyledExt as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
+use gpui_kit::component::input::Input;
 use gpui_kit::component::list::ListItem;
 use gpui_kit::component::tree::tree;
 use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    Context, FontWeight, IntoElement, ParentElement as _, SharedString, Styled as _, div, px,
+    AppContext as _, Context, FontWeight, InteractiveElement as _, IntoElement, ParentElement as _,
+    Render, SharedString, StatefulInteractiveElement as _, Styled as _, Window, div, px,
 };
 
 
 
 use super::{FolioShell, SidebarMode};
+
+#[derive(Clone)]
+struct DraggedExplorerEntry {
+    rel_path: PathBuf,
+    is_dir: bool,
+    name: String,
+}
+
+struct DraggedExplorerPreview {
+    is_dir: bool,
+    name: String,
+}
+
+impl Render for DraggedExplorerPreview {
+    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .px_2p5()
+            .py_1()
+            .rounded(cx.theme().radius)
+            .border_1()
+            .border_color(cx.theme().primary)
+            .bg(cx.theme().background)
+            .shadow_md()
+            .h_flex()
+            .items_center()
+            .gap_1p5()
+            .child(
+                Icon::new(if self.is_dir {
+                    LucideIcon::Folder
+                } else {
+                    LucideIcon::FileText
+                })
+                .xsmall()
+                .text_color(cx.theme().primary),
+            )
+            .child(
+                div()
+                    .text_xs()
+                    .font_weight(FontWeight::MEDIUM)
+                    .text_color(cx.theme().foreground)
+                    .child(self.name.clone()),
+            )
+    }
+}
 
 impl FolioShell {
     #[allow(dead_code)]
@@ -223,6 +269,21 @@ impl FolioShell {
             let active_doc_id = self.active_doc();
             let icon_theme = self.active_icon_theme.clone();
             let show_tree_badges = self.config.git.show_tree_badges;
+            let prompt_kind = self.explorer_prompt.clone();
+            let prompt_input = self.explorer_input.clone();
+            let inline_new_at_root = match &prompt_kind {
+                Some(crate::shell::ExplorerPromptKind::NewFile { parent_dir })
+                    if parent_dir.as_os_str().is_empty() =>
+                {
+                    Some(false)
+                }
+                Some(crate::shell::ExplorerPromptKind::NewFolder { parent_dir })
+                    if parent_dir.as_os_str().is_empty() =>
+                {
+                    Some(true)
+                }
+                _ => None,
+            };
             let git_badges: HashMap<PathBuf, FileStatus> = self
                 .git_status
                 .as_ref()
@@ -237,7 +298,7 @@ impl FolioShell {
                 })
                 .unwrap_or_default();
 
-            tree(&self.explorer_tree, move |ix, entry, _selected, _win, cx| {
+            let tree_el = tree(&self.explorer_tree, move |ix, entry, _selected, _win, cx| {
                 let item = entry.item();
                 let is_folder = entry.is_folder();
                 let expanded = entry.is_expanded();
@@ -331,18 +392,87 @@ impl FolioShell {
                 let click_path = rel_path.clone();
                 let ctx_entity = shell_entity.clone();
                 let ctx_path = rel_path.clone();
+                let drag_payload = DraggedExplorerEntry {
+                    rel_path: rel_path.clone(),
+                    is_dir: is_folder,
+                    name: name.clone(),
+                };
+                let drop_entity = shell_entity.clone();
+                let drop_target_dir = if is_folder {
+                    rel_path.clone()
+                } else {
+                    rel_path
+                        .parent()
+                        .map_or_else(PathBuf::new, PathBuf::from)
+                };
                 let file_diag_count = if is_folder {
                     0
                 } else {
                     diag_by_file.get(&rel_path).copied().unwrap_or(0)
                 };
 
-                ListItem::new(ix)
+                let is_renaming = matches!(
+                    &prompt_kind,
+                    Some(crate::shell::ExplorerPromptKind::Rename { target, .. }) if *target == rel_path
+                );
+                let new_child_is_dir = match &prompt_kind {
+                    Some(crate::shell::ExplorerPromptKind::NewFile { parent_dir })
+                        if *parent_dir == rel_path =>
+                    {
+                        Some(false)
+                    }
+                    Some(crate::shell::ExplorerPromptKind::NewFolder { parent_dir })
+                        if *parent_dir == rel_path =>
+                    {
+                        Some(true)
+                    }
+                    _ => None,
+                };
+                let label_or_input: gpui_kit::AnyElement = if is_renaming {
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .on_mouse_down(gpui_kit::MouseButton::Left, |_, _, cx| {
+                            cx.stop_propagation();
+                        })
+                        .child(Input::new(&prompt_input).xsmall())
+                        .into_any_element()
+                } else {
+                    div()
+                        .text_sm()
+                        .when(is_active, |el| el.font_weight(FontWeight::SEMIBOLD))
+                        .text_color(if is_active || is_folder {
+                            cx.theme().foreground
+                        } else {
+                            cx.theme().muted_foreground
+                        })
+                        .truncate()
+                        .child(SharedString::from(name))
+                        .into_any_element()
+                };
+
+                let row_item = ListItem::new(ix)
                     .py_1()
                     .px_1p5()
                     .rounded(cx.theme().radius)
                     .selected(is_active)
-                    .when(!is_folder, |el| {
+                    .on_drag(drag_payload, |dragged, _, _, cx| {
+                        let is_dir = dragged.is_dir;
+                        let name = dragged.name.clone();
+                        cx.new(|_| DraggedExplorerPreview { is_dir, name })
+                    })
+                    .drag_over::<DraggedExplorerEntry>(|style, _, _, cx| {
+                        style.bg(cx.theme().primary.opacity(0.14))
+                    })
+                    .on_drop(move |dragged: &DraggedExplorerEntry, win, app| {
+                        let from = dragged.rel_path.clone();
+                        let from_is_dir = dragged.is_dir;
+                        let target_dir = drop_target_dir.clone();
+                        drop_entity.update(app, |this, cx| {
+                            this.move_explorer_path(&from, from_is_dir, &target_dir, win, cx);
+                        });
+                    })
+                    .when(!is_folder && !is_renaming, |el| {
                         el.on_click(move |_, win, app| {
                             click_entity.update(app, |this, cx| {
                                 this.explorer_context_menu = None;
@@ -368,57 +498,117 @@ impl FolioShell {
                                 cx.notify();
                             });
                         },
+                    );
+                let main_row = div()
+                    .w_full()
+                    .h_flex()
+                    .items_center()
+                    .justify_between()
+                    .gap_1p5()
+                    .pl(indent)
+                    .child(
+                        div()
+                            .h_flex()
+                            .items_center()
+                            .gap_1p5()
+                            .min_w_0()
+                            .flex_1()
+                            .child(chevron_el)
+                            .child(icon_el)
+                            .child(label_or_input),
                     )
+                    .children(git_badge.map(|(letter, color)| {
+                        div()
+                            .text_xs()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(color)
+                            .child(letter)
+                    }))
+                    .children((file_diag_count > 0).then(|| {
+                        div()
+                            .px_1p5()
+                            .rounded(cx.theme().radius)
+                            .bg(cx.theme().danger.opacity(0.14))
+                            .text_size(px(11.0))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(cx.theme().danger)
+                            .child(file_diag_count.to_string())
+                    }));
+
+                let inline_child = new_child_is_dir.map(|child_is_dir| {
+                    let child_indent = indent + px(12.0);
+                    div()
+                        .w_full()
+                        .h_flex()
+                        .items_center()
+                        .gap_1p5()
+                        .pt_1()
+                        .pl(child_indent)
+                        .on_mouse_down(gpui_kit::MouseButton::Left, |_, _, cx| {
+                            cx.stop_propagation();
+                        })
+                        .child(div().w(px(14.0)))
+                        .child(
+                            Icon::new(if child_is_dir {
+                                LucideIcon::Folder
+                            } else {
+                                LucideIcon::FileText
+                            })
+                            .xsmall()
+                            .text_color(cx.theme().primary),
+                        )
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .child(Input::new(&prompt_input).xsmall()),
+                        )
+                });
+
+                row_item.child(
+                    div()
+                        .w_full()
+                        .v_flex()
+                        .child(main_row)
+                        .children(inline_child),
+                )
+            });
+
+            if let Some(root_is_dir) = inline_new_at_root {
+                div()
+                    .size_full()
+                    .v_flex()
+                    .gap_1()
                     .child(
                         div()
                             .w_full()
                             .h_flex()
                             .items_center()
-                            .justify_between()
                             .gap_1p5()
-                            .pl(indent)
+                            .py_1()
+                            .px_1p5()
+                            .child(div().w(px(14.0)))
+                            .child(
+                                Icon::new(if root_is_dir {
+                                    LucideIcon::Folder
+                                } else {
+                                    LucideIcon::FileText
+                                })
+                                .xsmall()
+                                .text_color(cx.theme().primary),
+                            )
                             .child(
                                 div()
-                                    .h_flex()
-                                    .items_center()
-                                    .gap_1p5()
-                                    .min_w_0()
                                     .flex_1()
-                                    .child(chevron_el)
-                                    .child(icon_el)
-                                    .child(
-                                        div()
-                                            .text_sm()
-                                            .when(is_active, |el| el.font_weight(FontWeight::SEMIBOLD))
-                                            .text_color(if is_active || is_folder {
-                                                cx.theme().foreground
-                                            } else {
-                                                cx.theme().muted_foreground
-                                            })
-                                            .truncate()
-                                            .child(SharedString::from(name)),
-                                    ),
-                            )
-                            .children(git_badge.map(|(letter, color)| {
-                                div()
-                                    .text_xs()
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .text_color(color)
-                                    .child(letter)
-                            }))
-                            .children((file_diag_count > 0).then(|| {
-                                div()
-                                    .px_1p5()
-                                    .rounded(cx.theme().radius)
-                                    .bg(cx.theme().danger.opacity(0.14))
-                                    .text_size(px(11.0))
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .text_color(cx.theme().danger)
-                                    .child(file_diag_count.to_string())
-                            })),
+                                    .min_w_0()
+                                    .child(Input::new(&self.explorer_input).xsmall()),
+                            ),
                     )
-            })
-            .into_any_element()
+                    .child(div().flex_1().min_h_0().child(tree_el))
+                    .into_any_element()
+            } else {
+                tree_el.into_any_element()
+            }
         };
 
         div()
@@ -435,7 +625,6 @@ impl FolioShell {
             .child(self.render_ide_doc_nav(&counts, cx))
             .child(div().h(px(1.0)).w_full().bg(cx.theme().border.opacity(0.5)))
             .child(self.render_explorer_header(structure_title, cx))
-            .children(self.explorer_prompt.as_ref().map(|p| self.render_explorer_prompt_bar(p, cx)))
             .child(div().flex_1().min_h_0().overflow_hidden().child(content))
             .child(self.render_ide_sidebar_footer(total_diags, cx))
             .into_any_element()

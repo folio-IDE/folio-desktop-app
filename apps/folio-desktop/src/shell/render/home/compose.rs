@@ -209,6 +209,30 @@ impl FolioShell {
             cx,
         );
 
+        let adapt_btn = self.home_selected_project.as_ref().and_then(|proj| {
+            let needs_adapt = !folio_agent::application::migration::inspect_workspace_structure(
+                proj,
+            )
+            .is_folio_compliant;
+            let already_delegating =
+                self.agent_panel.active_skill.as_deref() == Some("folio-project-migration");
+            (needs_adapt && !already_delegating).then(|| {
+                let path = proj.clone();
+                Button::new("home-compose-adapt-btn")
+                    .outline()
+                    .xsmall()
+                    .icon(LucideIcon::FolderSync)
+                    .label(self.t(&LocalizedMessage::new(keys::HOME_COMPOSE_ADAPT_TO_FOLIO)))
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        let scan =
+                            folio_agent::application::migration::scan_folder_for_conversion(&path);
+                        this.convert_folder_path = Some(path.clone());
+                        this.convert_folder_scan = Some(scan);
+                        this.open_convert_folder_view(cx);
+                    }))
+            })
+        });
+
         let top_bar = div()
             .w_full()
             .px_3()
@@ -217,7 +241,8 @@ impl FolioShell {
             .gap_1p5()
             .child(self.render_home_agent_selector(&active_kind, window, cx))
             .child(self.render_home_project_selector(window, cx))
-            .child(self.render_home_branch_selector(window, cx));
+            .child(self.render_home_branch_selector(window, cx))
+            .children(adapt_btn);
 
         div()
             .w_full()
@@ -289,7 +314,7 @@ impl FolioShell {
                             .child(render_popover_check_row(
                                 icon,
                                 opt.label.into(),
-                                Some(opt.badge),
+                                Some(opt.badge.into()),
                                 active,
                                 cx,
                             ))
@@ -327,12 +352,13 @@ impl FolioShell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
+        let no_project_label = self.t(&LocalizedMessage::new(keys::HOME_COMPOSE_NO_PROJECT));
         let project_label: SharedString = self
             .home_selected_project
             .as_ref()
             .and_then(|p| p.file_name())
             .map_or_else(
-                || "No Project".to_owned(),
+                || no_project_label.to_string(),
                 |n| n.to_string_lossy().into_owned(),
             )
             .into();
@@ -401,6 +427,18 @@ impl FolioShell {
                             || path.to_string_lossy().into_owned(),
                             |n| n.to_string_lossy().into_owned(),
                         );
+                        let compliant =
+                            folio_agent::application::migration::inspect_workspace_structure(&path)
+                                .is_folio_compliant;
+                        let badge_label = if compliant {
+                            self.t(&LocalizedMessage::new(
+                                keys::HOME_PROJECTS_STATUS_COMPLIANT,
+                            ))
+                        } else {
+                            self.t(&LocalizedMessage::new(
+                                keys::HOME_PROJECTS_STATUS_NEEDS_ADAPTATION,
+                            ))
+                        };
                         ListItem::new(("home-proj-opt", ix))
                             .rounded(cx.theme().radius)
                             .selected(is_sel)
@@ -410,7 +448,7 @@ impl FolioShell {
                             .child(render_popover_check_row(
                                 Icon::new(IconName::FolderOpen).xsmall().into_any_element(),
                                 name.into(),
-                                None,
+                                Some(badge_label),
                                 is_sel,
                                 cx,
                             ))
@@ -442,9 +480,21 @@ impl FolioShell {
                     )
                     .child(
                         render_project_action_row(
+                            "home-proj-import-folder",
+                            IconName::Folder,
+                            self.t(&LocalizedMessage::new(keys::HOME_PROJECTS_IMPORT_FOLDER)),
+                            false,
+                        )
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.home_project_picker_open = false;
+                            this.open_convert_folder_view(cx);
+                        })),
+                    )
+                    .child(
+                        render_project_action_row(
                             "home-proj-none",
                             IconName::Close,
-                            "No Project",
+                            self.t(&LocalizedMessage::new(keys::HOME_COMPOSE_NO_PROJECT)),
                             active_proj.is_none(),
                         )
                         .on_click(cx.listener(|this, _, _, cx| {
@@ -461,12 +511,13 @@ impl FolioShell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
+        let no_project_label = self.t(&LocalizedMessage::new(keys::HOME_COMPOSE_NO_PROJECT));
         let project_name: SharedString = self
             .home_selected_project
             .as_ref()
             .and_then(|p| p.file_name())
             .map_or_else(
-                || "No Project".to_owned(),
+                || no_project_label.to_string(),
                 |n| n.to_string_lossy().into_owned(),
             )
             .into();
@@ -478,7 +529,8 @@ impl FolioShell {
                 .find(|b| b.is_current)
                 .map_or_else(|| "main".to_owned(), |b| b.name.clone())
         } else {
-            "No branch".to_owned()
+            self.t(&LocalizedMessage::new(keys::HOME_COMPOSE_NO_BRANCH))
+                .to_string()
         };
         let popover = self.render_home_branch_popover(has_branches, project_name, window, cx);
 
@@ -584,7 +636,7 @@ impl FolioShell {
 fn render_popover_check_row(
     icon: AnyElement,
     label: SharedString,
-    badge: Option<&'static str>,
+    badge: Option<SharedString>,
     selected: bool,
     cx: &App,
 ) -> AnyElement {

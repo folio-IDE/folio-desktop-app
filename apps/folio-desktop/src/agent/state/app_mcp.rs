@@ -96,6 +96,7 @@ impl FolioShell {
                         HomeSection::Compose => "chat",
                         HomeSection::Projects => "projects",
                         HomeSection::NewProject => "new_project",
+                        HomeSection::ConvertFolder => "convert_folder",
                         HomeSection::Styles => "styles",
                         HomeSection::Agents => "agents",
                     }

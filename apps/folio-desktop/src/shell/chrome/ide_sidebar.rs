@@ -179,13 +179,13 @@ impl FolioShell {
                 self.t(&LocalizedMessage::new(keys::IDE_NAV_DOCUMENT)),
                 None,
                 in_doc,
-                cx.listener(|this, _, _, cx| {
+                cx.listener(|this, _, win, cx| {
                     this.settings_open = false;
                     this.sidebar_mode = super::SidebarMode::Explorer;
                     if this.doc_viewer_open {
                         cx.notify();
                     } else {
-                        this.open_document_viewer(cx);
+                        this.open_document_viewer(win, cx);
                     }
                 }),
                 cx,

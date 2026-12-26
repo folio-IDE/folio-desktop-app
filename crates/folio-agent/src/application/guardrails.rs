@@ -1,6 +1,6 @@
 //! Workspace structure Policy Gate and deterministic repair-prompt builder.
 
-use crate::application::migration::inspect_workspace_structure;
+use crate::application::migration::{FolderScanReport, inspect_workspace_structure};
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -131,6 +131,69 @@ pub fn build_structure_repair_prompt_for_locale(
     prompt
 }
 
+/// Builds a deterministic prompt to convert/adapt an existing folder to a chosen Folio style.
+#[must_use]
+pub fn build_convert_folder_prompt(
+    style_id: &str,
+    style_label: &str,
+    is_academic_layout: bool,
+    language_code: &str,
+    locale: PromptLocale,
+    scan: &FolderScanReport,
+) -> String {
+    let parts_hint = if is_academic_layout {
+        "`front-matter/`, `chapters/`, `back-matter/`, `annexes/`"
+    } else {
+        "`content/`"
+    };
+    let mut prompt = match locale {
+        PromptLocale::En => format!(
+            "Use the `folio-project-migration` (`.agents/skills/folio-project-migration/SKILL.md`) and `folio-design-system` (`.agents/skills/folio-design-system/SKILL.md`) skills, and follow `.folio/config.toml` / `AGENTS.md`.\n\
+             Convert and organize this folder into a Folio project using the `{style_label}` (`{style_id}`) style and document language `{language_code}`:\n\
+             1. Create/update `.folio/config.toml`, `.folio/pdf.toml`, `templates/style.typ`, and `main.typ` for `{style_label}`.\n\
+             2. Organize the Markdown files into the chosen layout parts ({parts_hint}) without losing content.\n\
+             3. Keep images in `assets/images/` and update Markdown image references accordingly.\n"
+        ),
+        PromptLocale::Es => format!(
+            "Usa las skills `folio-project-migration` (`.agents/skills/folio-project-migration/SKILL.md`) y `folio-design-system` (`.agents/skills/folio-design-system/SKILL.md`), y sigue `.folio/config.toml` / `AGENTS.md`.\n\
+             Convierte y organiza esta carpeta como un proyecto de Folio con el estilo `{style_label}` (`{style_id}`) e idioma del documento `{language_code}`:\n\
+             1. Crea/actualiza `.folio/config.toml`, `.folio/pdf.toml`, `templates/style.typ` y `main.typ` para `{style_label}`.\n\
+             2. Organiza los archivos Markdown en las partes de la estructura elegida ({parts_hint}) sin perder contenido.\n\
+             3. Coloca las imágenes en `assets/images/` y actualiza las rutas en los archivos Markdown.\n"
+        ),
+    };
+
+    if !scan.markdown_files.is_empty() {
+        prompt.push_str(match locale {
+            PromptLocale::En => "\nMarkdown files to organize:\n",
+            PromptLocale::Es => "\nArchivos Markdown a organizar:\n",
+        });
+        for md in &scan.markdown_files {
+            prompt.push_str("- ");
+            prompt.push_str(&md.display().to_string());
+            prompt.push('\n');
+        }
+    }
+
+    if !scan.unsupported_files.is_empty() {
+        prompt.push_str(match locale {
+            PromptLocale::En => {
+                "\nIMPORTANT — Do NOT convert, rename, move, or modify these Word/LaTeX files (leave them unchanged):\n"
+            }
+            PromptLocale::Es => {
+                "\nIMPORTANTE — NO conviertas, renombres, muevas ni modifiques estos archivos de Word/LaTeX (déjalos sin cambios):\n"
+            }
+        });
+        for doc in &scan.unsupported_files {
+            prompt.push_str("- ");
+            prompt.push_str(&doc.display().to_string());
+            prompt.push('\n');
+        }
+    }
+
+    prompt
+}
+
 /// Target language for generated agent prompts.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum PromptLocale {
@@ -178,6 +241,30 @@ pub fn build_adapt_skill_prompt_for_locale(
     prompt
 }
 
+/// Summary of file changes between a captured [`WorkspaceGuardSnapshot`] and the current disk state.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct SnapshotDiff {
+    /// Newly created relative paths.
+    pub created: Vec<PathBuf>,
+    /// Existing files whose contents changed.
+    pub modified: Vec<PathBuf>,
+    /// Files moved or renamed with matching content `(from, to)`.
+    pub moved_or_renamed: Vec<(PathBuf, PathBuf)>,
+    /// Files removed since the snapshot was captured.
+    pub deleted: Vec<PathBuf>,
+}
+
+impl SnapshotDiff {
+    /// Returns `true` when no file changes were detected.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.created.is_empty()
+            && self.modified.is_empty()
+            && self.moved_or_renamed.is_empty()
+            && self.deleted.is_empty()
+    }
+}
+
 /// Lightweight pre-session snapshot of text/config files in a workspace for 1-click rollback
 /// after an external CLI or ACP agent modifies the project.
 #[derive(Debug, Clone, Default)]
@@ -204,6 +291,57 @@ impl WorkspaceGuardSnapshot {
     #[must_use]
     pub fn file_count(&self) -> usize {
         self.files.len()
+    }
+
+    /// Compares the captured snapshot against the current files on disk.
+    #[must_use]
+    pub fn diff_current(&self) -> SnapshotDiff {
+        let mut current = HashMap::new();
+        collect_snapshot_files(&self.workspace_root, &self.workspace_root, &mut current, 400);
+
+        let mut created_raw = Vec::new();
+        let mut modified = Vec::new();
+        for (rel, bytes) in &current {
+            match self.files.get(rel) {
+                None => created_raw.push((rel.clone(), bytes)),
+                Some(old_bytes) if old_bytes != bytes => modified.push(rel.clone()),
+                Some(_) => {}
+            }
+        }
+
+        let mut deleted_raw: Vec<(PathBuf, &Vec<u8>)> = self
+            .files
+            .iter()
+            .filter(|(rel, _)| !current.contains_key(*rel))
+            .map(|(rel, bytes)| (rel.clone(), bytes))
+            .collect();
+
+        let mut moved_or_renamed = Vec::new();
+        let mut created = Vec::new();
+        for (new_rel, new_bytes) in created_raw {
+            if let Some(pos) = deleted_raw
+                .iter()
+                .position(|(_, old_bytes)| *old_bytes == new_bytes)
+            {
+                let (old_rel, _) = deleted_raw.remove(pos);
+                moved_or_renamed.push((old_rel, new_rel));
+            } else {
+                created.push(new_rel);
+            }
+        }
+        let mut deleted: Vec<PathBuf> = deleted_raw.into_iter().map(|(rel, _)| rel).collect();
+
+        created.sort();
+        modified.sort();
+        moved_or_renamed.sort();
+        deleted.sort();
+
+        SnapshotDiff {
+            created,
+            modified,
+            moved_or_renamed,
+            deleted,
+        }
     }
 
     /// Restores all captured files and removes any newly-created tracked files outside the snapshot.

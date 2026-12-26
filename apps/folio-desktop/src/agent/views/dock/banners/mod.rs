@@ -15,6 +15,7 @@ use gpui_kit::assets::IconName as LucideIcon;
 use gpui_kit::base::StyledExt as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::scroll::ScrollableElement as _;
+use gpui_kit::component::tag::Tag;
 use gpui_kit::component::{ActiveTheme as _, Icon, IconName, Sizable as _, WindowExt as _};
 use gpui_kit::gpui::{
     AnyElement, ClipboardItem, Context, ElementId, Entity, InteractiveElement as _, IntoElement,
@@ -226,6 +227,11 @@ impl FolioShell {
     }
 
     pub(crate) fn render_migration_banner(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let banner_text = if self.migration_banner_visible {
+            self.t(&LocalizedMessage::new(keys::AGENT_MIGRATION_BANNER))
+        } else {
+            self.t(&LocalizedMessage::new(keys::AGENT_MIGRATION_RECENT_READY))
+        };
         div()
             .relative()
             .w_full()
@@ -246,7 +252,7 @@ impl FolioShell {
                     .text_xs()
                     .text_color(cx.theme().foreground)
                     .child(Icon::new(LucideIcon::Sparkles).xsmall())
-                    .child(self.t(&LocalizedMessage::new(keys::AGENT_MIGRATION_BANNER))),
+                    .child(banner_text),
             )
             .child(
                 div()
@@ -255,45 +261,60 @@ impl FolioShell {
                     .gap_1p5()
                     .when(self.external_agent_snapshot.is_some(), |el| {
                         el.child(
+                            Button::new("migration-banner-review")
+                                .outline()
+                                .xsmall()
+                                .icon(Icon::new(LucideIcon::FileDiff).xsmall())
+                                .label(self.t(&LocalizedMessage::new(
+                                    keys::AGENT_MIGRATION_REVIEW_CHANGES,
+                                )))
+                                .on_click(cx.listener(|_, _, window, cx| {
+                                    let shell_entity = cx.entity();
+                                    open_adaptation_review_dialog(shell_entity, window, cx);
+                                })),
+                        )
+                        .child(
                             Button::new("migration-banner-revert")
                                 .outline()
                                 .xsmall()
                                 .icon(Icon::new(LucideIcon::RotateCcw).xsmall())
-                                .label("Revert")
+                                .label(self.t(&LocalizedMessage::new(keys::AGENT_MIGRATION_UNDO)))
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     this.revert_external_agent_snapshot(cx);
                                 })),
                         )
                     })
-                    .child(
-                        Button::new("migration-banner-copy-prompt")
-                            .outline()
-                            .xsmall()
-                            .icon(Icon::new(LucideIcon::Copy).xsmall())
-                            .label("Copy Prompt")
-                            .on_click(cx.listener(|_, _, window, cx| {
-                                let shell_entity = cx.entity();
-                                open_migration_prompt_dialog(shell_entity, window, cx);
-                            })),
-                    )
-                    .child(
-                        Button::new("migration-banner-fix-agent")
-                            .outline()
-                            .xsmall()
-                            .icon(Icon::new(LucideIcon::Wrench).xsmall())
-                            .label("Fix with Agent")
-                            .on_click(cx.listener(|this, _, window, cx| {
-                                this.send_structure_repair_to_active_agent(window, cx);
-                            })),
-                    )
-                    .child(
-                        Button::new("migration-banner-cta")
-                            .primary()
-                            .xsmall()
-                            .icon(IconName::ChevronDown)
-                            .label(self.t(&LocalizedMessage::new(keys::AGENT_MIGRATION_CTA)))
-                            .on_click(cx.listener(Self::toggle_migration_menu)),
-                    )
+                    .when(self.migration_banner_visible, |el| {
+                        el.child(
+                            Button::new("migration-banner-copy-prompt")
+                                .outline()
+                                .xsmall()
+                                .icon(Icon::new(LucideIcon::Copy).xsmall())
+                                .label("Copy Prompt")
+                                .on_click(cx.listener(|_, _, window, cx| {
+                                    let shell_entity = cx.entity();
+                                    open_migration_prompt_dialog(shell_entity, window, cx);
+                                })),
+                        )
+                        .child(
+                            Button::new("migration-banner-fix-agent")
+                                .outline()
+                                .xsmall()
+                                .icon(Icon::new(LucideIcon::Wrench).xsmall())
+                                .label("Fix with Agent")
+                                .on_click(cx.listener(|this, _, window, cx| {
+                                    this.send_structure_repair_to_active_agent(window, cx);
+                                })),
+                        )
+                        .child(
+                            Button::new("migration-banner-cta")
+                                .primary()
+                                .xsmall()
+                                .icon(IconName::ChevronDown)
+                                .label(self.t(&LocalizedMessage::new(keys::AGENT_MIGRATION_CTA)))
+                                .on_click(cx.listener(Self::toggle_migration_menu)),
+                        )
+                    })
                     .child(
                         Button::new("migration-banner-dismiss")
                             .ghost()
@@ -302,11 +323,152 @@ impl FolioShell {
                             .on_click(cx.listener(|this, _, _, cx| {
                                 this.migration_banner_visible = false;
                                 this.migration_menu_open = false;
+                                if !this.migration_banner_visible {
+                                    this.external_agent_snapshot = None;
+                                }
                                 cx.notify();
                             })),
                     ),
             )
     }
+}
+
+#[expect(clippy::too_many_lines)]
+fn open_adaptation_review_dialog(
+    shell_for_dialog: Entity<FolioShell>,
+    window: &mut gpui_kit::gpui::Window,
+    cx: &mut gpui_kit::App,
+) {
+    window.open_dialog(cx, move |dialog, _, cx| {
+        let shell = shell_for_dialog.clone();
+        let (diff, title, empty_msg, moved_lbl, created_lbl, modified_lbl, deleted_lbl, undo_all_lbl, close_lbl) = {
+            let s = shell.read(cx);
+            let diff = s
+                .external_agent_snapshot
+                .as_ref()
+                .map(folio_agent::application::guardrails::WorkspaceGuardSnapshot::diff_current)
+                .unwrap_or_default();
+            (
+                diff,
+                s.t(&LocalizedMessage::new(keys::AGENT_MIGRATION_REVIEW_TITLE)),
+                s.t(&LocalizedMessage::new(keys::AGENT_MIGRATION_REVIEW_EMPTY)),
+                s.t(&LocalizedMessage::new(keys::AGENT_MIGRATION_REVIEW_MOVED)),
+                s.t(&LocalizedMessage::new(keys::AGENT_MIGRATION_REVIEW_CREATED)),
+                s.t(&LocalizedMessage::new(keys::AGENT_MIGRATION_REVIEW_MODIFIED)),
+                s.t(&LocalizedMessage::new(keys::AGENT_MIGRATION_REVIEW_DELETED)),
+                s.t(&LocalizedMessage::new(keys::AGENT_MIGRATION_UNDO_ALL)),
+                s.t(&LocalizedMessage::new(keys::AGENT_MIGRATION_REVIEW_CLOSE)),
+            )
+        };
+
+        let body = if diff.is_empty() {
+            div()
+                .py_3()
+                .text_xs()
+                .text_color(cx.theme().muted_foreground)
+                .child(empty_msg)
+                .into_any_element()
+        } else {
+            div()
+                .id("adaptation-diff-scroll")
+                .max_h(px(340.0))
+                .overflow_y_scrollbar()
+                .v_flex()
+                .gap_3()
+                .when(!diff.moved_or_renamed.is_empty(), |el| {
+                    el.child(
+                        div()
+                            .v_flex()
+                            .gap_1()
+                            .child(Tag::info().small().outline().child(moved_lbl))
+                            .children(diff.moved_or_renamed.iter().map(|(from, to)| {
+                                div()
+                                    .text_xs()
+                                    .text_color(cx.theme().foreground)
+                                    .child(format!("• {}  ->  {}", from.display(), to.display()))
+                            })),
+                    )
+                })
+                .when(!diff.created.is_empty(), |el| {
+                    el.child(
+                        div()
+                            .v_flex()
+                            .gap_1()
+                            .child(Tag::success().small().outline().child(created_lbl))
+                            .children(diff.created.iter().map(|p| {
+                                div()
+                                    .text_xs()
+                                    .text_color(cx.theme().foreground)
+                                    .child(format!("+ {}", p.display()))
+                            })),
+                    )
+                })
+                .when(!diff.modified.is_empty(), |el| {
+                    el.child(
+                        div()
+                            .v_flex()
+                            .gap_1()
+                            .child(Tag::warning().small().outline().child(modified_lbl))
+                            .children(diff.modified.iter().map(|p| {
+                                div()
+                                    .text_xs()
+                                    .text_color(cx.theme().foreground)
+                                    .child(format!("~ {}", p.display()))
+                            })),
+                    )
+                })
+                .when(!diff.deleted.is_empty(), |el| {
+                    el.child(
+                        div()
+                            .v_flex()
+                            .gap_1()
+                            .child(Tag::danger().small().outline().child(deleted_lbl))
+                            .children(diff.deleted.iter().map(|p| {
+                                div()
+                                    .text_xs()
+                                    .text_color(cx.theme().foreground)
+                                    .child(format!("- {}", p.display()))
+                            })),
+                    )
+                })
+                .into_any_element()
+        };
+
+        let shell_revert = shell_for_dialog.clone();
+        dialog
+            .title(title)
+            .w(px(560.0))
+            .child(body)
+            .footer(
+                div()
+                    .w_full()
+                    .h_flex()
+                    .justify_end()
+                    .gap_2()
+                    .child(
+                        Button::new("adaptation-review-revert")
+                            .outline()
+                            .small()
+                            .icon(Icon::new(LucideIcon::RotateCcw).xsmall())
+                            .label(undo_all_lbl)
+                            .on_click(move |_, window, cx| {
+                                shell_revert.update(cx, |s, cx| {
+                                    s.revert_external_agent_snapshot(cx);
+                                });
+                                window.close_dialog(cx);
+                            }),
+                    )
+                    .child(
+                        Button::new("adaptation-review-close")
+                            .primary()
+                            .small()
+                            .label(close_lbl)
+                            .on_click(|_, window, cx| {
+                                window.close_dialog(cx);
+                            }),
+                    ),
+            )
+    });
 }
 
 fn migration_locale_btn(

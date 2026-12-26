@@ -80,7 +80,6 @@ pub(crate) enum ExplorerPromptKind {
     NewFile { parent_dir: PathBuf },
     NewFolder { parent_dir: PathBuf },
     Rename { target: PathBuf, is_dir: bool },
-    DeleteConfirm { target: PathBuf, is_dir: bool },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -89,6 +88,7 @@ pub(crate) enum HomeSection {
     Compose,
     Projects,
     NewProject,
+    ConvertFolder,
     Styles,
     Agents,
 }
@@ -114,6 +114,12 @@ pub struct FolioShell {
     pub(crate) new_project_init_git: bool,
     pub(crate) new_project_error: Option<String>,
     pub(crate) new_project_preview_tree: Entity<gpui_kit::component::tree::TreeState>,
+    pub(crate) convert_folder_path: Option<PathBuf>,
+    pub(crate) convert_folder_scan: Option<folio_agent::application::migration::FolderScanReport>,
+    pub(crate) convert_folder_preset_id: String,
+    pub(crate) convert_folder_layout: folio_authoring::workspace::ProjectLayout,
+    pub(crate) convert_folder_language: folio_authoring::workspace::DocumentLanguage,
+    pub(crate) convert_folder_offline_files: Vec<PathBuf>,
     pub(crate) terminal_open: bool,
     pub(crate) terminal_zoomed: bool,
     pub(crate) bottom_terminals: Vec<BottomTerminalTab>,
@@ -367,6 +373,7 @@ pub struct FolioShell {
     pub(crate) explorer_context_menu:
         Option<(PathBuf, bool, gpui_kit::gpui::Point<gpui_kit::gpui::Pixels>)>,
     pub(crate) explorer_prompt: Option<ExplorerPromptKind>,
+    pub(crate) explorer_delete_skip_confirm: bool,
     pub(crate) explorer_input: Entity<InputState>,
     pub(crate) _explorer_input_sub: Subscription,
     pub(crate) git_branch: Option<String>,

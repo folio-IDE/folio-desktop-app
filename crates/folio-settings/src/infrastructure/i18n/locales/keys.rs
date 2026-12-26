@@ -865,3 +865,220 @@ pub const PROJ_FILES_GIT_ORDER_TITLE: MessageKey =
 /// Project Settings: Git uncommitted order change description.
 pub const PROJ_FILES_GIT_ORDER_DESC: MessageKey =
     MessageKey::from_static("project_settings.files.git_order_desc");
+/// Explorer: new file added to end of folder when manual order is active (`name`, `folder`).
+pub const EXPLORER_MANUAL_ORDER_ADDED_TITLE: MessageKey =
+    MessageKey::from_static("explorer.manual_order_added_title");
+/// Explorer: description for new file added under manual order.
+pub const EXPLORER_MANUAL_ORDER_ADDED_DESC: MessageKey =
+    MessageKey::from_static("explorer.manual_order_added_desc");
+/// Explorer: duplicate name warning title.
+pub const EXPLORER_DUPLICATE_NAME_TITLE: MessageKey =
+    MessageKey::from_static("explorer.duplicate_name_title");
+/// Explorer: duplicate name warning description (`name`).
+pub const EXPLORER_DUPLICATE_NAME_DESC: MessageKey =
+    MessageKey::from_static("explorer.duplicate_name_desc");
+/// Explorer: confirm delete file prompt (`name`).
+pub const EXPLORER_DELETE_FILE_MSG: MessageKey =
+    MessageKey::from_static("explorer.delete_file_msg");
+/// Explorer: confirm delete folder prompt (`name`, `count`).
+pub const EXPLORER_DELETE_FOLDER_MSG: MessageKey =
+    MessageKey::from_static("explorer.delete_folder_msg");
+/// Explorer: don't ask again checkbox label for delete confirmation.
+pub const EXPLORER_DELETE_SKIP_CONFIRM: MessageKey =
+    MessageKey::from_static("explorer.delete_skip_confirm");
+/// Explorer: delete confirmation button label.
+pub const EXPLORER_DELETE_BTN: MessageKey =
+    MessageKey::from_static("explorer.delete_btn");
+/// Explorer: cancel button label.
+pub const EXPLORER_CANCEL_BTN: MessageKey =
+    MessageKey::from_static("explorer.cancel_btn");
+/// Explorer: deleted notification title (`name`).
+pub const EXPLORER_DELETED_TITLE: MessageKey =
+    MessageKey::from_static("explorer.deleted_title");
+/// Explorer: deleted notification description.
+pub const EXPLORER_DELETED_DESC: MessageKey =
+    MessageKey::from_static("explorer.deleted_desc");
+/// Explorer: undo delete button label.
+pub const EXPLORER_UNDO_DELETE: MessageKey =
+    MessageKey::from_static("explorer.undo_delete");
+
+/// Home Projects: import/convert folder button.
+pub const HOME_PROJECTS_IMPORT_FOLDER: MessageKey =
+    MessageKey::from_static("home.projects.import_folder");
+/// Home Projects: compliant badge.
+pub const HOME_PROJECTS_STATUS_COMPLIANT: MessageKey =
+    MessageKey::from_static("home.projects.status.compliant");
+/// Home Projects: non-compliant badge.
+pub const HOME_PROJECTS_STATUS_NEEDS_ADAPTATION: MessageKey =
+    MessageKey::from_static("home.projects.status.needs_adaptation");
+/// Convert Folder: breadcrumb.
+pub const CONVERT_BREADCRUMB: MessageKey = MessageKey::from_static("convert.breadcrumb");
+/// Convert Folder: page title.
+pub const CONVERT_TITLE: MessageKey = MessageKey::from_static("convert.title");
+/// Convert Folder: page subtitle.
+pub const CONVERT_SUBTITLE: MessageKey = MessageKey::from_static("convert.subtitle");
+/// Convert Folder: folder label.
+pub const CONVERT_FOLDER_LABEL: MessageKey = MessageKey::from_static("convert.folder.label");
+/// Convert Folder: no folder placeholder.
+pub const CONVERT_FOLDER_NONE: MessageKey = MessageKey::from_static("convert.folder.none");
+/// Convert Folder: choose folder button.
+pub const CONVERT_FOLDER_CHOOSE: MessageKey = MessageKey::from_static("convert.folder.choose");
+/// Convert Folder: compliant badge.
+pub const CONVERT_FOLDER_COMPLIANT: MessageKey =
+    MessageKey::from_static("convert.folder.compliant");
+/// Convert Folder: needs adaptation badge.
+pub const CONVERT_FOLDER_NEEDS_ADAPTATION: MessageKey =
+    MessageKey::from_static("convert.folder.needs_adaptation");
+/// Convert Folder: style section label.
+pub const CONVERT_STYLE_LABEL: MessageKey = MessageKey::from_static("convert.style.label");
+/// Convert Folder: style metadata (`label`, `paper`, `margin`).
+pub const CONVERT_STYLE_META: MessageKey = MessageKey::from_static("convert.style.meta");
+/// Convert Folder: folder structure label.
+pub const CONVERT_LAYOUT_LABEL: MessageKey = MessageKey::from_static("convert.layout.label");
+/// Convert Folder: Academic layout title.
+pub const CONVERT_LAYOUT_ACADEMIC: MessageKey =
+    MessageKey::from_static("convert.layout.academic");
+/// Convert Folder: Academic layout description.
+pub const CONVERT_LAYOUT_ACADEMIC_DESC: MessageKey =
+    MessageKey::from_static("convert.layout.academic_desc");
+/// Convert Folder: Simple layout title.
+pub const CONVERT_LAYOUT_SIMPLE: MessageKey = MessageKey::from_static("convert.layout.simple");
+/// Convert Folder: Simple layout description.
+pub const CONVERT_LAYOUT_SIMPLE_DESC: MessageKey =
+    MessageKey::from_static("convert.layout.simple_desc");
+/// Home Compose: no project selected label.
+pub const HOME_COMPOSE_NO_PROJECT: MessageKey =
+    MessageKey::from_static("home.compose.no_project");
+/// Home Compose: no git branch label.
+pub const HOME_COMPOSE_NO_BRANCH: MessageKey = MessageKey::from_static("home.compose.no_branch");
+/// Home Compose: quick adapt non-compliant project button.
+pub const HOME_COMPOSE_ADAPT_TO_FOLIO: MessageKey =
+    MessageKey::from_static("home.compose.adapt_to_folio");
+/// Document Proposal: page title.
+pub const PROPOSAL_TITLE: MessageKey = MessageKey::from_static("proposal.title");
+/// Document Proposal: page subtitle.
+pub const PROPOSAL_SUBTITLE: MessageKey = MessageKey::from_static("proposal.subtitle");
+/// Document Proposal: prompt section label.
+pub const PROPOSAL_REQUEST_LABEL: MessageKey = MessageKey::from_static("proposal.request.label");
+/// Document Proposal: change link/button.
+pub const PROPOSAL_CHANGE: MessageKey = MessageKey::from_static("proposal.change");
+/// Document Proposal: style label.
+pub const PROPOSAL_STYLE_LABEL: MessageKey = MessageKey::from_static("proposal.style.label");
+/// Document Proposal: style subtitle (last used).
+pub const PROPOSAL_STYLE_LAST_USED: MessageKey =
+    MessageKey::from_static("proposal.style.last_used");
+/// Document Proposal: style subtitle (detected from request).
+pub const PROPOSAL_STYLE_DETECTED: MessageKey =
+    MessageKey::from_static("proposal.style.detected");
+/// Document Proposal: missing requested style warning (`style`).
+pub const PROPOSAL_STYLE_MISSING_ALERT: MessageKey =
+    MessageKey::from_static("proposal.style.missing_alert");
+/// Document Proposal: language label.
+pub const PROPOSAL_LANGUAGE_LABEL: MessageKey =
+    MessageKey::from_static("proposal.language.label");
+/// Document Proposal: language subtitle (Folio default).
+pub const PROPOSAL_LANGUAGE_FOLIO: MessageKey =
+    MessageKey::from_static("proposal.language.folio");
+/// Document Proposal: language subtitle (detected).
+pub const PROPOSAL_LANGUAGE_DETECTED: MessageKey =
+    MessageKey::from_static("proposal.language.detected");
+/// Document Proposal: name label.
+pub const PROPOSAL_NAME_LABEL: MessageKey = MessageKey::from_static("proposal.name.label");
+/// Document Proposal: name subtitle.
+pub const PROPOSAL_NAME_HINT: MessageKey = MessageKey::from_static("proposal.name.hint");
+/// Document Proposal: location label.
+pub const PROPOSAL_LOCATION_LABEL: MessageKey =
+    MessageKey::from_static("proposal.location.label");
+/// Document Proposal: location subtitle.
+pub const PROPOSAL_LOCATION_HINT: MessageKey = MessageKey::from_static("proposal.location.hint");
+/// Document Proposal: agent will write footer (`agent`).
+pub const PROPOSAL_AGENT_FOOTER: MessageKey = MessageKey::from_static("proposal.agent.footer");
+/// Document Proposal: no AI connected title.
+pub const PROPOSAL_NO_AI_TITLE: MessageKey = MessageKey::from_static("proposal.no_ai.title");
+/// Document Proposal: no AI connected description.
+pub const PROPOSAL_NO_AI_DESC: MessageKey = MessageKey::from_static("proposal.no_ai.desc");
+/// Document Proposal: connect AI button.
+pub const PROPOSAL_NO_AI_CONNECT: MessageKey = MessageKey::from_static("proposal.no_ai.connect");
+/// Document Proposal: create and write manually button.
+pub const PROPOSAL_CREATE_MANUAL: MessageKey = MessageKey::from_static("proposal.create_manual");
+/// Document Proposal: create and start button.
+pub const PROPOSAL_CREATE_AND_START: MessageKey =
+    MessageKey::from_static("proposal.create_and_start");
+/// Convert Folder: document language label.
+pub const CONVERT_DOC_LANG_LABEL: MessageKey = MessageKey::from_static("convert.doc_lang.label");
+/// Convert Folder: Spanish option.
+pub const CONVERT_DOC_LANG_ES: MessageKey = MessageKey::from_static("convert.doc_lang.es");
+/// Convert Folder: English option.
+pub const CONVERT_DOC_LANG_EN: MessageKey = MessageKey::from_static("convert.doc_lang.en");
+/// Convert Folder: prompt language label.
+pub const CONVERT_PROMPT_LANG_LABEL: MessageKey =
+    MessageKey::from_static("convert.prompt_lang.label");
+/// Convert Folder: offline guide title.
+pub const CONVERT_OFFLINE_TITLE: MessageKey = MessageKey::from_static("convert.offline.title");
+/// Convert Folder: offline guide description.
+pub const CONVERT_OFFLINE_DESC: MessageKey = MessageKey::from_static("convert.offline.desc");
+/// Convert Folder: open prepared project button.
+pub const CONVERT_OFFLINE_OPEN_PROJECT: MessageKey =
+    MessageKey::from_static("convert.offline.open_project");
+/// Convert Folder: cancel button.
+pub const CONVERT_BTN_CANCEL: MessageKey = MessageKey::from_static("convert.btn.cancel");
+/// Convert Folder: prepare without agent button.
+pub const CONVERT_BTN_PREPARE_OFFLINE: MessageKey =
+    MessageKey::from_static("convert.btn.prepare_offline");
+/// Convert Folder: delegate to agent button.
+pub const CONVERT_BTN_DELEGATE_AGENT: MessageKey =
+    MessageKey::from_static("convert.btn.delegate_agent");
+/// Convert Folder: scan summary title.
+pub const CONVERT_SCAN_TITLE: MessageKey = MessageKey::from_static("convert.scan.title");
+/// Convert Folder: scan summary file count (`count`).
+pub const CONVERT_SCAN_FILES_COUNT: MessageKey =
+    MessageKey::from_static("convert.scan.files_count");
+/// Convert Folder: empty folder message.
+pub const CONVERT_SCAN_EMPTY: MessageKey = MessageKey::from_static("convert.scan.empty");
+/// Convert Folder: pick folder hint.
+pub const CONVERT_SCAN_PICK_HINT: MessageKey = MessageKey::from_static("convert.scan.pick_hint");
+/// Convert Folder: markdown word count (`count`).
+pub const CONVERT_SCAN_WORDS: MessageKey = MessageKey::from_static("convert.scan.words");
+/// Convert Folder: image folder count (`count`).
+pub const CONVERT_SCAN_IMAGES: MessageKey = MessageKey::from_static("convert.scan.images");
+/// Convert Folder: unsupported file tag.
+pub const CONVERT_SCAN_NOT_CONVERTED: MessageKey =
+    MessageKey::from_static("convert.scan.not_converted");
+/// Convert Folder: unsupported docs alert title.
+pub const CONVERT_UNSUPPORTED_TITLE: MessageKey =
+    MessageKey::from_static("convert.unsupported.title");
+/// Convert Folder: unsupported docs alert description (`count`).
+pub const CONVERT_UNSUPPORTED_DESC: MessageKey =
+    MessageKey::from_static("convert.unsupported.desc");
+/// Migration banner: recent adaptation review prompt.
+pub const AGENT_MIGRATION_RECENT_READY: MessageKey =
+    MessageKey::from_static("agent.migration.recent_ready");
+/// Migration banner: review changes button.
+pub const AGENT_MIGRATION_REVIEW_CHANGES: MessageKey =
+    MessageKey::from_static("agent.migration.review_changes");
+/// Migration banner: undo button.
+pub const AGENT_MIGRATION_UNDO: MessageKey = MessageKey::from_static("agent.migration.undo");
+/// Migration review dialog: undo all button.
+pub const AGENT_MIGRATION_UNDO_ALL: MessageKey =
+    MessageKey::from_static("agent.migration.undo_all");
+/// Migration review dialog: title.
+pub const AGENT_MIGRATION_REVIEW_TITLE: MessageKey =
+    MessageKey::from_static("agent.migration.review.title");
+/// Migration review dialog: empty diff message.
+pub const AGENT_MIGRATION_REVIEW_EMPTY: MessageKey =
+    MessageKey::from_static("agent.migration.review.empty");
+/// Migration review dialog: moved/renamed tag.
+pub const AGENT_MIGRATION_REVIEW_MOVED: MessageKey =
+    MessageKey::from_static("agent.migration.review.moved");
+/// Migration review dialog: created tag.
+pub const AGENT_MIGRATION_REVIEW_CREATED: MessageKey =
+    MessageKey::from_static("agent.migration.review.created");
+/// Migration review dialog: modified tag.
+pub const AGENT_MIGRATION_REVIEW_MODIFIED: MessageKey =
+    MessageKey::from_static("agent.migration.review.modified");
+/// Migration review dialog: deleted tag.
+pub const AGENT_MIGRATION_REVIEW_DELETED: MessageKey =
+    MessageKey::from_static("agent.migration.review.deleted");
+/// Migration review dialog: close button.
+pub const AGENT_MIGRATION_REVIEW_CLOSE: MessageKey =
+    MessageKey::from_static("agent.migration.review.close");

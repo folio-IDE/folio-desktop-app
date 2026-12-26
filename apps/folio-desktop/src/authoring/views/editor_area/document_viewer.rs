@@ -29,7 +29,7 @@ const SHEET_GAP: f32 = 24.0;
 
 impl FolioShell {
     /// Opens the full-project Document Viewer and compiles the project bundle.
-    pub(crate) fn open_document_viewer(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn open_document_viewer(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if !self.prepare_pdf_bundle_state() {
             return;
         }
@@ -43,6 +43,7 @@ impl FolioShell {
         self.app_menu_open = false;
         self.active_diff = None;
         self.selected_commit = None;
+        self.notify_duplicate_numbered_files(window, cx);
         self.recompile_pdf_studio(cx);
         cx.notify();
     }
